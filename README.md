@@ -1,4 +1,4 @@
-# Slideform · html-ppt
+# Slideform
 
 Create editable HTML presentations, infographics and diagrams with an AI agent. Edit text, shapes, connectors and images in a local browser, leave comments, present with animations, and export HTML, PDF, PNG or JPEG.
 
@@ -6,15 +6,15 @@ Create editable HTML presentations, infographics and diagrams with an AI agent. 
 
 ## 에이전트로 설치하기
 
-> GitHub의 wooseokjeon28-alt/html-ppt에서 Slideform 스킬과 편집기를 설치하고 예제가 열리는지 확인해 줘.
+> GitHub의 wooseokjeon28-alt/slideform 저장소에서 Slideform 스킬과 편집기를 설치하고 예제가 열리는지 확인해 줘.
 
 Node.js가 있다면 아래 명령으로 스킬을 설치할 수 있습니다. 편집기와 저장 문서는 스킬을 업데이트해도 유지되도록 스킬 폴더 밖에 두세요.
 
 ```sh
-npx skills add wooseokjeon28-alt/html-ppt --skill slideform
+npx skills add wooseokjeon28-alt/slideform --skill slideform
 ```
 
-스킬 폴더를 지정하는 도구에서는 [skills/slideform](https://github.com/wooseokjeon28-alt/html-ppt/tree/main/skills/slideform)을 사용하세요. [기존 html-ppt 스킬](skills/html-ppt/SKILL.md)도 유지됩니다. 이미 스킬을 설치했다면 같은 스킬을 다시 설치할 필요가 없습니다.
+스킬 폴더를 지정하는 도구에서는 [skills/slideform](https://github.com/wooseokjeon28-alt/slideform/tree/main/skills/slideform)을 사용하세요. 이미 스킬을 설치했다면 같은 스킬을 다시 설치할 필요가 없습니다.
 
 ## 사용 예시
 
@@ -22,7 +22,7 @@ npx skills add wooseokjeon28-alt/html-ppt --skill slideform
 
 ## 받기
 
-[html-ppt.zip 다운로드](https://github.com/wooseokjeon28-alt/html-ppt/releases/latest/download/html-ppt.zip) 후 압축을 풀거나 `git clone https://github.com/wooseokjeon28-alt/html-ppt.git`을 실행하세요.
+[slideform.zip 다운로드](https://github.com/wooseokjeon28-alt/slideform/releases/latest/download/slideform.zip) 후 압축을 풀거나 `git clone https://github.com/wooseokjeon28-alt/slideform.git`을 실행하세요.
 
 ## macOS
 

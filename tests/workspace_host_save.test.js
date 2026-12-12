@@ -120,7 +120,7 @@ test('presentation control is a compact accessible play button and list title ca
   const list=readFileSync('app/index.html','utf8');
   assert.match(shell,/<button id="presentation-toggle" class="presentation-button" type="button" aria-label="현재 페이지부터 발표" title="현재 페이지부터 발표"><svg[^>]*aria-hidden="true"[^>]*><path d="M5 2\.5v15L18 10z"\/><\/svg><\/button>/);
   assert.match(css,/\.presentation-button\{display:grid;place-items:center;width:40px;height:40px/);
-  assert.match(list,/<title>html-ppt · 내 문서<\/title>/);
+  assert.match(list,/<title>Slideform · 내 문서<\/title>/);
 });
 
 test('presentation button keeps save and input preparation guards', () => {

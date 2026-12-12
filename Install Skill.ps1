@@ -41,7 +41,7 @@ if (Test-Path -LiteralPath $destDir -PathType Container) {
 }
 
 $skillText = [IO.File]::ReadAllText($source)
-$placeholder = '$env:HCE_HOME = Join-Path $HOME ''.local\share\html-ppt'''
+$placeholder = '$env:HCE_HOME = Join-Path $HOME ''.local\share\slideform'''
 $escapedRoot = $editorRoot.Replace("'", "''")
 $replacement = '$env:HCE_HOME = ' + "'" + $escapedRoot + "'"
 if (-not $skillText.Contains($placeholder)) {

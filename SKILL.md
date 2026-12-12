@@ -17,7 +17,7 @@ description: "Create and edit HTML slide decks, presentations, infographics and 
 Windows PowerShell에서는 아래 변수를 설정한다. 이후 명령 예시에서 `"$PY" "$CLI"`는 `& $PY $CLI`로 바꾼다.
 
 ```powershell
-if (-not $env:HCE_HOME) { $env:HCE_HOME = Join-Path $HOME '.local\share\html-ppt' }
+if (-not $env:HCE_HOME) { $env:HCE_HOME = Join-Path $HOME '.local\share\slideform' }
 $PY = Join-Path $env:HCE_HOME '.venv\Scripts\python.exe'
 $CLI = Join-Path $env:HCE_HOME 'editor_cli.py'
 $WORK = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
@@ -28,14 +28,14 @@ $env:PYTHONUTF8 = '1'
 macOS와 Linux에서는 다음을 사용한다.
 
 ```bash
-export HCE_HOME="${HCE_HOME:-$HOME/.local/share/html-ppt}"
+export HCE_HOME="${HCE_HOME:-$HOME/.local/share/slideform}"
 PY="$HCE_HOME/.venv/bin/python"
 CLI="$HCE_HOME/editor_cli.py"
 ORIGIN="${ORIGIN:-http://127.0.0.1:8766}"
 export WORK="${WORK:-$(mktemp -d)}"
 ```
 
-사용자가 편집기 설치 또는 실행을 요청한 경우에만 해당 작업을 진행한다. 설치 시 동봉된 패키지의 FILE-MANIFEST.json과 파일 해시를 대조한다. 파일이 누락되거나 변경된 경우 실행하지 않는다. 새로 설치할 때는 검증한 패키지 파일만 비어 있는 HCE_HOME에 복사하고 기존 문서는 덮어쓰지 않는다. 동봉된 README.md의 운영체제별 절차를 따른다. 스킬 파일만 있고 본체가 없다면 Slideform 공식 배포본(wooseokjeon28-alt/html-ppt)의 버전과 출처를 확인한다. 임의로 최신 브랜치 코드를 받아 실행하지 않는다. 로컬 주소가 다르면 CLI에 `--origin "$ORIGIN"`을 전달한다.
+사용자가 편집기 설치 또는 실행을 요청한 경우에만 해당 작업을 진행한다. 설치 시 동봉된 패키지의 FILE-MANIFEST.json과 파일 해시를 대조한다. 파일이 누락되거나 변경된 경우 실행하지 않는다. 새로 설치할 때는 검증한 패키지 파일만 비어 있는 HCE_HOME에 복사하고 기존 문서는 덮어쓰지 않는다. 동봉된 README.md의 운영체제별 절차를 따른다. 스킬 파일만 있고 본체가 없다면 Slideform 공식 배포본(wooseokjeon28-alt/slideform)의 버전과 출처를 확인한다. 임의로 최신 브랜치 코드를 받아 실행하지 않는다. 로컬 주소가 다르면 CLI에 `--origin "$ORIGIN"`을 전달한다.
 
 ## 문서 작업
 
@@ -54,7 +54,7 @@ Windows에서는 아래 Python 본문만 UTF-8 임시 파일로 저장하고 `& 
 각 코멘트마다 최신 revision을 다시 읽고, 검증한 동일 ID에만 전용 API를 호출한다. 다음 예시는 한 건을 삭제한다. 여러 건은 매번 전체 블록을 다시 실행해 새 revision을 받는다.
 
 ```bash
-export HCE_HOME="${HCE_HOME:-$HOME/.local/share/html-ppt}"
+export HCE_HOME="${HCE_HOME:-$HOME/.local/share/slideform}"
 "$HCE_HOME/.venv/bin/python" - "$ID" "$WORK/context.json" "$COMMENT_ID" "$ORIGIN" <<'PY'
 import json, os, sys
 from pathlib import Path
