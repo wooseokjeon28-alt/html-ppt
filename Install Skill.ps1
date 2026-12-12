@@ -6,10 +6,10 @@ $ErrorActionPreference = 'Stop'
 function Test-ReparsePoint {
     param([Parameter(Mandatory = $true)][string]$Path)
 
-    if (-not (Test-Path -LiteralPath $Path)) {
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($null -eq $item) {
         return $false
     }
-    $item = Get-Item -LiteralPath $Path -Force
     return (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
 }
 

@@ -12,7 +12,7 @@ description: "Create and edit HTML slide decks, presentations, infographics and 
 
 ## 편집기 경로
 
-기존 편집기가 있으면 HCE_HOME을 그 폴더로 지정한다. 스킬과 함께 받은 폴더에 editor_cli.py가 있다면 그 폴더를 사용한다.
+기존 편집기가 있으면 HCE_HOME을 그 폴더로 지정한다. 자동 업데이트되는 스킬 폴더 안에 문서를 만들지 않는다. 편집기가 없으면 아래 기본 경로에 별도로 설치한다.
 
 Windows PowerShell에서는 아래 변수를 설정한다. 이후 명령 예시에서 `"$PY" "$CLI"`는 `& $PY $CLI`로 바꾼다.
 

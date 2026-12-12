@@ -8,7 +8,7 @@ Create editable HTML presentations, infographics and diagrams with an AI agent. 
 
 > GitHub의 wooseokjeon28-alt/html-ppt에서 Slideform 스킬과 편집기를 설치하고 예제가 열리는지 확인해 줘.
 
-Node.js가 있다면 아래 명령으로 스킬만 설치할 수도 있습니다. 편집기 본체는 아래에서 받으세요.
+Node.js가 있다면 아래 명령으로 스킬을 설치할 수 있습니다. 편집기와 저장 문서는 스킬을 업데이트해도 유지되도록 스킬 폴더 밖에 두세요.
 
 ```sh
 npx skills add wooseokjeon28-alt/html-ppt --skill slideform
