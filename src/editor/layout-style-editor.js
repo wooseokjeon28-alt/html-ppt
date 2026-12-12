@@ -468,6 +468,8 @@
       .layout-style-edge[data-layout-resize="n"], .layout-style-edge[data-layout-resize="s"] { left: 9px; right: 9px; height: 10px; }
       .layout-style-edge[data-layout-resize="n"] { top: -5px; cursor: ns-resize; }
       .layout-style-edge[data-layout-resize="s"] { bottom: -5px; cursor: ns-resize; }
+      .layout-style-box[data-compact-text="true"] .layout-style-edge[data-layout-resize="n"] { top: var(--compact-text-edge-offset); }
+      .layout-style-box[data-compact-text="true"] .layout-style-edge[data-layout-resize="s"] { bottom: var(--compact-text-edge-offset); }
       .layout-style-edge[data-layout-resize="e"], .layout-style-edge[data-layout-resize="w"] { top: 9px; bottom: 9px; width: 10px; }
       .layout-style-edge[data-layout-resize="e"] { right: -5px; cursor: ew-resize; }
       .layout-style-edge[data-layout-resize="w"] { left: -5px; cursor: ew-resize; }
@@ -511,11 +513,22 @@
     return guide;
   });
 
+  function compactTextResizeEdgeOffset(height) {
+    if (!Number.isFinite(height) || height <= 0 || height >= 20) return null;
+    const edgeHeight = 10, boxBorder = 1;
+    const inward = Math.min(2, Math.max(0, (height - 1) / 2));
+    return -edgeHeight - boxBorder + inward;
+  }
   function updateBox() {
     const entry = selected.length === 1 && (selected[0].icon || selected[0].shape || selected[0].svgComponent || selected[0].node.matches('[data-text-style-id]')) ? selected[0] : null;
     if (entry) {
       const rect = entry.node.getBoundingClientRect();
-      box.dataset.resizeSides = String(!!(entry.shape || entry.vectorShape || entry.node.matches('[data-text-style-id]')));
+      const isText = entry.node.matches('[data-text-style-id]');
+      const textEdgeOffset = isText ? compactTextResizeEdgeOffset(rect.height) : null;
+      box.dataset.resizeSides = String(!!(entry.shape || entry.vectorShape || isText));
+      box.dataset.compactText = String(textEdgeOffset !== null);
+      if (textEdgeOffset !== null) box.style.setProperty('--compact-text-edge-offset', `${textEdgeOffset}px`);
+      else box.style.removeProperty('--compact-text-edge-offset');
       box.hidden = !rect.width || !rect.height;
       Object.assign(box.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
     } else box.hidden = true;

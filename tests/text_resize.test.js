@@ -5,6 +5,11 @@ const vm = require('node:vm');
 const { validTextBoxState, textBoxProperties, textBoxDimensionsForMode, nextTextBoxMode } = require('../src/editor/text-style-editor.js');
 
 const layoutSource = fs.readFileSync(require.resolve('../src/editor/layout-style-state.js'), 'utf8');
+const layoutEditorSource = fs.readFileSync(require.resolve('../src/editor/layout-style-editor.js'), 'utf8');
+const compactTextEdgeHelper = layoutEditorSource.match(/  function compactTextResizeEdgeOffset\(height\) \{[\s\S]*?\n  \}/)?.[0];
+assert.ok(compactTextEdgeHelper, 'compact text edge positioning helper is present');
+const compactTextEdgeContext = {};
+vm.runInNewContext(`${compactTextEdgeHelper}; globalThis.compactTextResizeEdgeOffset = compactTextResizeEdgeOffset`, compactTextEdgeContext);
 const layoutWindow = {};
 vm.runInNewContext(layoutSource, { window:layoutWindow, console, getComputedStyle:node=>({ width:node.style.width||'200px', height:node.style.height||'100px' }) });
 const layoutState = layoutWindow.naiLayoutStyleState;
@@ -115,6 +120,22 @@ test('text resize anchor offsets use a stable reference across pointer move coun
       assert.ok(Math.abs((finalOffsets.y - style.y) * scale - (finalTarget.top - baseline.top)) < 1e-9);
     }
   }
+});
+
+test('compact text resize edges move outward to keep the label center editable', () => {
+  const edgeOffset = compactTextEdgeContext.compactTextResizeEdgeOffset;
+  assert.equal(edgeOffset(11.29), -9);
+  assert.equal(edgeOffset(15.8), -9);
+  assert.equal(edgeOffset(22.58), null);
+  assert.equal(edgeOffset(0), null);
+  assert.equal(edgeOffset(Number.NaN), null);
+
+  const textHeight = 11.29, bandHeight = 10, boxBorder = 1, inward = bandHeight + boxBorder + edgeOffset(textHeight);
+  assert.equal(inward, 2);
+  assert.ok(textHeight - 2 * inward > 0);
+  assert.match(layoutEditorSource, /box\.dataset\.compactText = String\(textEdgeOffset !== null\)/);
+  assert.match(layoutEditorSource, /data-layout-resize="n"\] \{ top: var\(--compact-text-edge-offset\); \}/);
+  assert.match(layoutEditorSource, /data-layout-resize="s"\] \{ bottom: var\(--compact-text-edge-offset\); \}/);
 });
 
 test('text panel placement prefers a clear side when viewport clamps overlap the anchor', () => {

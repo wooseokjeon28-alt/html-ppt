@@ -29,7 +29,7 @@
   "src/editor/fonts.css": "968de54330bb0d0536160a26e7c7e1fac64d3e667a6620a23a584ae075d10ed2",
   "src/editor/image-style-editor.js": "b0049a8037a426c4482c54fa5140c8ba8f43e069fad0e1e6aaa4ca4f783b080c",
   "src/editor/layout-snap.js": "82f8b3c997827b8b31b624ad419b46ca34dd02cd20eb37e90bf1f23d7114befb",
-  "src/editor/layout-style-editor.js": "8e549d7e8ab2ce8a71afdda7ec1dadd17d89674631ae5c634d408d8b6db4f176",
+  "src/editor/layout-style-editor.js": "796a6544e600982791dc620bec7295fed1f691a22bb660e6646d3deda62aff0d",
   "src/editor/layout-style-state.js": "d6316ebdf5ef5c1e0c7b0afd6e5b50db40321238d181e0c9301ba9420a09988b",
   "src/editor/line-style-editor.js": "90eb674292482f78739e3205eab8ea56df81884fcbf0f818845613c4fc98f195",
   "src/editor/local-storage-scope.js": "0c618f671a15c108d93e53e581e4e7ea138c49e7769f38af9c041a615a27668e",
@@ -45,7 +45,7 @@
   "tests/test_animation_export.py": "00f6fdfcf8397e4ac7bc6cd14ce4fa358331717e19f6900f114e5ffa4e473451",
   "tests/test_documents.py": "f08d09878f984e8ce6e754af10d42f71457374c69f7248cafb773fa6106b7b4e",
   "tests/test_editor_cli.py": "8e832834a4108f0182aa82aa8fe89947e32d7dbc00ca9664c03c48511411b6d3",
-  "tests/text_resize.test.js": "5b3c4536e456a84390de26cb6b4f2ea6c90aebac47fdcdd45dde2331bc85f442",
+  "tests/text_resize.test.js": "116ffcafe56f9d7adc77d40eaa0e815601a16ea581fe596b579e7438ac3c142b",
   "workspace_render.py": "fdf8d0d0e01bbdcfe63436a26c7b7c8ce811951993ef798c892a9d01fa76b356",
   "workspace_store.py": "bf83f0609f90817a3dcdf506545f1c8e61ee3e9a104542e3991b3b37f9f186b2",
   "workspace_template.py": "239837b2c85d59c5642bd9aad6e572defd37abaf2896fcc69d416dc6e99a5c91"
