@@ -21,6 +21,7 @@
         documents:'Documents', loading:'Loading documents…', loadError:'Could not load documents:', importError:'Could not open this file:',
         emptyTitle:'No documents yet', emptyDescription:'Open an HTML file to add your first document.',
         noResultsTitle:'No matching documents', noResultsDescription:'Try another title or clear your search.',
+        previewLoading:'Loading slide preview…',
         updated:'Updated', unknownDate:'Date unavailable', delete:'Delete document', deleteAria:title=>`Delete ${title}`,
         deleteTitle:'Delete this document?', deleteDescription:'This document will move to local trash and disappear from this library.',
         deleteConfirm:'Delete entire document', cancel:'Cancel', checking:'Checking document…', deleting:'Moving to local trash…',
@@ -34,6 +35,7 @@
         documents:'문서', loading:'문서를 불러오는 중…', loadError:'문서 목록을 불러오지 못했습니다:', importError:'파일을 열지 못했습니다:',
         emptyTitle:'아직 문서가 없습니다', emptyDescription:'HTML 파일을 열어 첫 문서를 추가하세요.',
         noResultsTitle:'일치하는 문서가 없습니다', noResultsDescription:'다른 제목을 검색하거나 검색어를 지우세요.',
+        previewLoading:'슬라이드 미리보기를 불러오는 중…',
         updated:'수정', unknownDate:'날짜 정보 없음', delete:'문서 삭제', deleteAria:title=>`${title} 삭제`,
         deleteTitle:'이 문서를 삭제할까요?', deleteDescription:'문서는 로컬 휴지통으로 이동하며 이 목록에서 사라집니다.',
         deleteConfirm:'문서 전체 삭제', cancel:'취소', checking:'문서를 확인하는 중…', deleting:'로컬 휴지통으로 이동하는 중…',
@@ -50,6 +52,93 @@
     } catch {}
     languageSelect.value = languagePreference;
     let language = 'en', locale = 'en-US', copy = messages.en, documents = [], query = '', listState = 'loading', deleteTarget = null, deleteEtag = null, deleteInFlight = false, loadError = '';
+    const preview = document.createElement('div'), previewImage = document.createElement('img'), previewLabel = document.createElement('span');
+    preview.className = 'document-preview';
+    preview.hidden = true;
+    preview.setAttribute('aria-hidden','true');
+    previewImage.alt = '';
+    previewLabel.className = 'document-preview-loading';
+    preview.append(previewImage,previewLabel);
+    document.body.append(preview);
+    let previewTimer = 0, previewToken = 0, previewTarget = null, previewBusy = false;
+    let previewDisposed = false;
+    const previewCache = new Map();
+    const hidePreview = () => {
+      clearTimeout(previewTimer);
+      previewTimer = 0;
+      previewToken++;
+      previewTarget = null;
+      preview.hidden = true;
+    };
+    const positionPreview = row => {
+      const rect = row.getBoundingClientRect(), width = Math.min(300, window.innerWidth - 24), height = Math.min(190, window.innerHeight - 24);
+      preview.style.width = `${width}px`;
+      preview.style.left = `${Math.max(12,Math.min(window.innerWidth - width - 12,rect.left + rect.width / 2 - width / 2))}px`;
+      preview.style.top = rect.bottom + height + 12 <= window.innerHeight ? `${rect.bottom + 8}px` : `${Math.max(12,rect.top - height - 8)}px`;
+    };
+    const showPreview = (target, url) => {
+      if (!target || previewTarget !== target) return;
+      positionPreview(target.row);
+      previewLabel.hidden = true;
+      previewImage.src = url;
+      previewImage.hidden = false;
+      preview.hidden = false;
+    };
+    const cachePreview = (key, url) => {
+      if (previewCache.has(key)) URL.revokeObjectURL(previewCache.get(key));
+      previewCache.delete(key);
+      previewCache.set(key,url);
+      while (previewCache.size > 8) {
+        const oldest = previewCache.keys().next().value;
+        URL.revokeObjectURL(previewCache.get(oldest));
+        previewCache.delete(oldest);
+      }
+    };
+    const loadPreview = async (target, token) => {
+      if (previewBusy || token !== previewToken) return;
+      previewBusy = true;
+      preview.hidden = false;
+      positionPreview(target.row);
+      previewImage.hidden = true;
+      previewLabel.textContent = copy.previewLoading;
+      previewLabel.hidden = false;
+      try {
+        const url = `/api/documents/${encodeURIComponent(target.id)}`;
+        const head = await fetch(url,{method:'HEAD',cache:'no-store'});
+        if (!head.ok) { if (token === previewToken) hidePreview(); return; }
+        const etag = head.headers?.get?.('ETag');
+        if (!etag) { if (token === previewToken) hidePreview(); return; }
+        const key = `${target.id}\u0000${etag}`;
+        if (previewCache.has(key)) {
+          const cached = previewCache.get(key);
+          previewCache.delete(key); previewCache.set(key,cached);
+          if (token === previewToken) showPreview(target,cached);
+          return;
+        }
+        if (token !== previewToken) return;
+        const response = await fetch(`${url}/export`,{method:'POST',headers:{'Content-Type':'application/json','If-Match':etag},body:JSON.stringify({format:'jpeg',pageIndex:0})});
+        if (!response.ok) { if (token === previewToken) hidePreview(); return; }
+        const blob = await response.blob(), objectUrl = URL.createObjectURL(blob);
+        if (previewDisposed) { URL.revokeObjectURL(objectUrl); return; }
+        cachePreview(key,objectUrl);
+        if (token === previewToken) showPreview(target,objectUrl);
+      } catch { if (token === previewToken) hidePreview(); }
+      finally {
+        previewBusy = false;
+        if (previewTarget && previewTarget !== target && !previewTimer) loadPreview(previewTarget,previewToken);
+      }
+    };
+    const schedulePreview = (item,row) => {
+      hidePreview();
+      const target = {id:item.id,row};
+      previewTarget = target;
+      const token = previewToken;
+      previewTimer = setTimeout(() => {
+        previewTimer = 0;
+        if (previewBusy) return;
+        loadPreview(target,token);
+      },250);
+    };
     const effectiveLanguage = () => languagePreference === 'system'
       ? (String(navigator.language || '').toLowerCase().startsWith('ko') ? 'ko' : 'en')
       : languagePreference;
@@ -64,6 +153,7 @@
       deleteStatus.setAttribute('role',role);
     };
     const renderRows = () => {
+      hidePreview();
       const normalizedQuery = query.trim().toLocaleLowerCase(locale);
       const visible = documents.filter(item => String(item.title ?? '').toLocaleLowerCase(locale).includes(normalizedQuery));
       list.replaceChildren();
@@ -103,6 +193,12 @@
         deleteButton.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13M7 5.5v-2h6v2m-8 0 .8 11h8.4l.8-11M8.5 8.5v5.5m3-5.5v5.5"></path></svg>';
         deleteButton.addEventListener('click',() => openDeleteDialog(item));
         row.append(link,deleteButton);
+        link.addEventListener('pointerenter',event => { if (event.pointerType !== 'touch') schedulePreview(item,row); });
+        link.addEventListener('focus',() => { if (link.matches?.(':focus-visible')) schedulePreview(item,row); });
+        link.addEventListener('pointerleave',hidePreview);
+        link.addEventListener('blur',hidePreview);
+        deleteButton.addEventListener('focus',hidePreview);
+        row.addEventListener('pointerleave',hidePreview);
         list.append(row);
       }
       list.setAttribute('aria-label',copy.documents);
@@ -137,6 +233,7 @@
       }
     };
     const refresh = async () => {
+      hidePreview();
       listState = 'loading';
       status.textContent = copy.loading;
       renderRows();
@@ -156,6 +253,7 @@
       }
     };
     const openDeleteDialog = async item => {
+      hidePreview();
       const target = {id:item.id,title:String(item.title ?? '')};
       deleteTarget = target;
       deleteEtag = null;
@@ -233,7 +331,12 @@
         }
       }
     });
-    search.addEventListener('input',() => { query = search.value; renderRows(); });
+    search.addEventListener('input',() => { hidePreview(); query = search.value; renderRows(); });
+    window.addEventListener('scroll',hidePreview,true);
+    window.addEventListener('resize',hidePreview);
+    document.addEventListener('keydown',event => { if (event.key === 'Escape') hidePreview(); },true);
+    window.addEventListener('pagehide',() => { previewDisposed = true; hidePreview(); for (const url of previewCache.values()) URL.revokeObjectURL(url); previewCache.clear(); });
+    window.addEventListener('pageshow',() => { previewDisposed = false; });
     languageSelect.addEventListener('change',() => {
       if (!languages.has(languageSelect.value)) return;
       languagePreference = languageSelect.value;

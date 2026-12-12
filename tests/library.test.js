@@ -15,6 +15,7 @@ class Element {
     this.textContent = '';
     this.open = false;
     this.files = [];
+    this.style = {};
   }
   addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); }
   setAttribute(name, value) { this.attributes[name] = String(value); }
@@ -23,6 +24,8 @@ class Element {
   replaceChildren(...children) { this.children = children; }
   click() { this.wasClicked = true; for (const listener of this.listeners.click || []) listener({target:this}); }
   focus() { this.focused = true; }
+  matches(selector) { return selector === ':focus-visible' && this.focusVisible === true; }
+  getBoundingClientRect() { return {left:40,right:540,top:120,bottom:190,width:500,height:70}; }
   showModal() { this.open = true; }
   close() { this.open = false; for (const listener of this.listeners.close || []) listener({target:this}); }
 }
@@ -45,6 +48,9 @@ function library({documents=[], navigatorLanguage='en-US', storedLanguage=null, 
   const document = {
     title:'',
     documentElement:{lang:'en'},
+    body:new Element('BODY'),
+    listeners:{},
+    addEventListener(type,listener) { (this.listeners[type] ||= []).push(listener); },
     querySelector(selector) { return elements[selector.slice(1)] || null; },
     createElement(tag) { return new Element(tag); },
   };
@@ -54,6 +60,9 @@ function library({documents=[], navigatorLanguage='en-US', storedLanguage=null, 
     document,
     location:{pathname:'/'},
     navigator:{language:navigatorLanguage},
+    window:{innerWidth:1000,innerHeight:800,addEventListener(){},removeEventListener(){}},
+    URL:{createObjectURL:()=>`blob:preview-${calls.length}`,revokeObjectURL(){}},
+    setTimeout,clearTimeout,
     localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value))},
     fetch:async(url,options={})=>{
       calls.push({url,options});
@@ -66,6 +75,7 @@ function library({documents=[], navigatorLanguage='en-US', storedLanguage=null, 
 }
 
 const settle = () => new Promise(resolve=>setImmediate(resolve));
+const pause = ms => new Promise(resolve=>setTimeout(resolve,ms));
 const fire = (element,type,event={}) => Promise.all((element.listeners[type]||[]).map(listener=>listener({target:element,preventDefault(){},...event})));
 const rowTitle = row => row.children[0].children[1].children[0].textContent;
 
@@ -117,6 +127,34 @@ test('empty library invites the user to open an HTML file', async () => {
   assert.equal(app.elements['no-results'].hidden,true);
   await fire(app.elements['import-button'],'click');
   assert.equal(app.elements['file-input'].wasClicked,true);
+});
+
+test('document hover waits, checks ETag, then requests and displays the first JPEG preview', async () => {
+  const calls=[];
+  const app=library({documents:[{id:'doc/1',title:'Preview me',updatedAt:'2025-01-01T00:00:00Z'}],fetch:async(url,options={})=>{
+    calls.push({url,options});
+    if (url==='/api/documents') return response({body:[{id:'doc/1',title:'Preview me'}]});
+    if (options.method==='HEAD') return response({body:null,etag:'"rev-9"'});
+    if (url==='/api/documents/doc%2F1/export') return {...response({body:null}),blob:async()=>({type:'image/jpeg'})};
+    throw new Error(`Unexpected request: ${url}`);
+  }});
+  await settle();
+  const link=app.elements.documents.children[0].children[0];
+  await fire(link,'pointerenter',{pointerType:'mouse'});
+  await pause(100);
+  assert.deepEqual(calls.map(call=>call.url),['/api/documents']);
+  await pause(180);
+  await settle();
+  const head=calls.find(call=>call.options.method==='HEAD');
+  const exportCall=calls.find(call=>call.options.method==='POST');
+  assert.equal(head.url,'/api/documents/doc%2F1');
+  assert.equal(exportCall.url,'/api/documents/doc%2F1/export');
+  assert.equal(exportCall.options.headers['If-Match'],'"rev-9"');
+  assert.deepEqual(JSON.parse(exportCall.options.body),{format:'jpeg',pageIndex:0});
+  const preview=app.document.body.children[0];
+  assert.equal(preview.hidden,false);
+  assert.equal(preview.children[0].src,'blob:preview-3');
+  assert.equal(preview.children[1].hidden,true);
 });
 
 test('delete confirms with the latest title and ETag, then refreshes after success', async () => {
