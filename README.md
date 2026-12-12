@@ -1,4 +1,4 @@
-# HTML 협업 편집기
+# html-ppt
 
 HTML을 로컬 브라우저에서 열어 편집하고 저장합니다. Python 3.10 이상이 필요합니다.
 
@@ -11,6 +11,22 @@ GitHub에서 ZIP을 내려받아 압축을 풀거나 저장소를 clone합니다
 압축을 풀고 `Start Editor.command`를 더블클릭하세요. 첫 실행은 프로젝트 안 `.venv`를 만들고 Python 패키지와 Playwright Chromium을 내려받습니다. 인터넷 연결에 따라 수 분 걸릴 수 있습니다. 다음 실행은 설치된 환경을 재사용합니다. 종료는 실행된 터미널에서 Control-C입니다. 다시 실행하면 같은 `.workspace/` 문서를 엽니다. 서버는 이 컴퓨터의 `127.0.0.1`에만 열립니다.
 
 기본 포트 8766이 사용 중이면 실행기는 다른 서버에 연결하지 않고 종료합니다. 터미널에서 `HCE_PORT=8880 './Start Editor.command'`처럼 대체 포트를 지정할 수 있습니다.
+
+## 에이전트 스킬 설치 (macOS)
+
+편집기 폴더를 계속 둘 위치로 옮긴 뒤 `Install Skill.command`를 실행하세요. 터미널에서는 이 폴더에서 `bash "Install Skill.command"`를 입력해도 됩니다. 설치 대상은 `~/.agents/skills/html-editor/SKILL.md` 한 파일입니다. 기존에 다른 버전이 있으면 덮어쓰지 않습니다.
+
+편집기를 켜고 스킬을 지원하는 에이전트의 새 대화에서 아래처럼 요청하세요.
+
+> $html-editor 구독 매출 변화를 편집 가능한 슬라이드 두 장으로 만들어 줘.
+
+> 이 문서에 저장된 코멘트를 읽고 수정해 줘. 반영을 검증한 요청만 삭제해 줘.
+
+두 번째 요청에는 편집 링크도 붙여 주세요. 차트를 만들 때는 별도로 설치된 [Diagram Design](https://github.com/cathrynlavery/diagram-design)이 있으면 함께 사용합니다.
+
+## 발표
+
+상단 ▶를 누르면 현재 장이 브라우저 안을 채웁니다. ←와 →로 이동하고 Esc로 돌아옵니다. C나 ㅊ을 누르면 현재 장에서 코멘트를 남길 수 있습니다.
 
 ## Windows (PowerShell)
 
@@ -36,7 +52,7 @@ Windows/Linux 안내는 이 호스트에서 검증하지 않았습니다. 포트
 
 ## 로컬 에이전트 사용
 
-먼저 최신 문서와 revision, 미완료 코멘트를 읽습니다:
+먼저 최신 문서와 revision, 미완료 코멘트를 읽습니다.
 
 ```sh
 .venv/bin/python editor_cli.py context <문서ID> --out /tmp/editor-context
@@ -46,4 +62,4 @@ Windows/Linux 안내는 이 호스트에서 검증하지 않았습니다. 포트
 
 ## 시작 예제
 
-문서 목록에서 “시작 예제 복사”를 선택하세요. 텍스트를 바꾸려면 글자를 더블클릭해 편집 모드로 들어간 뒤, macOS에서는 Command+A, Windows/Linux에서는 Ctrl+A로 해당 텍스트를 선택하고 입력합니다. 예제는 [SAMPLE-USAGE.ko.md](examples/SAMPLE-USAGE.ko.md) 메모에 따라 제품 편집기에서 각 텍스트, 도형, 선을 편집하고 저장 후 다시 열어 확인할 수 있도록 구성했습니다. 이 샘플 파일의 upstream MIT 고지는 [SAMPLE-LICENSE.txt](examples/SAMPLE-LICENSE.txt)에 있습니다. 제품 코드에는 새 라이선스를 부여하지 않았습니다. CSS keyframe/transition 애니메이션이 있는 문서는 상단의 “더 보기” → “미리보기”에서 확인할 수 있고, 정적 출력은 CSS motion을 보존합니다. JavaScript 타임라인 애니메이션의 재생·기록은 보장하지 않습니다.
+문서 목록에서 “시작 예제 복사”를 선택하세요. 텍스트를 바꾸려면 글자를 더블클릭해 편집 모드로 들어간 뒤, macOS에서는 Command+A, Windows/Linux에서는 Ctrl+A로 해당 텍스트를 선택하고 입력합니다. 예제는 [SAMPLE-USAGE.ko.md](examples/SAMPLE-USAGE.ko.md) 메모에 따라 제품 편집기에서 각 텍스트, 도형, 선을 편집하고 저장 후 다시 열어 확인할 수 있도록 구성했습니다. 이 샘플 파일의 upstream MIT 고지는 [SAMPLE-LICENSE.txt](examples/SAMPLE-LICENSE.txt)에 있습니다. 제품 코드에는 새 라이선스를 부여하지 않았습니다. CSS keyframe/transition 애니메이션이 있는 문서는 상단의 “더 보기” → “미리보기”에서 확인할 수 있고, 이미지와 PDF에는 정지 상태가 담깁니다. JavaScript 타임라인 애니메이션의 재생·기록은 보장하지 않습니다.

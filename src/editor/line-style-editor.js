@@ -4,6 +4,7 @@
   const sourceRoot=document.body.classList.contains('editor-view')?(document.querySelector('.document-canvas')||document):document;
   const slides = [...sourceRoot.querySelectorAll('.slide')];
   const entries = [];
+  let nextMarkerId = 0;
   const byId = new Map();
   const layers = new Map();
   const addedLayers = new WeakMap();
@@ -21,19 +22,23 @@
   } catch { /* Keep line editing available when browser storage is unavailable. */ }
 
   const styleTag = document.createElement('style');
-  styleTag.textContent = `.line-style-overlay{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:30}.line-style-hit{pointer-events:none;stroke:transparent!important;cursor:move}.line-style-hit.line-style-selected{stroke:transparent!important;stroke-opacity:0!important}.line-style-point{display:none;pointer-events:none;cursor:crosshair}.line-style-panel{position:fixed;z-index:240;top:116px;left:12px;width:min(270px,calc(100vw - 24px));padding:12px;background:#fff;color:#222;border:1px solid #ddd;border-radius:10px;box-shadow:0 8px 28px #0003;font:13px/1.4 Nanum,sans-serif}.line-style-panel[hidden]{display:none}.line-style-panel header,.line-style-panel footer{display:flex;align-items:center;justify-content:space-between;gap:8px}.line-style-panel header strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.line-style-panel label{display:block;margin-top:9px;color:#555;font-size:11px}.line-style-panel input{display:block;width:100%;height:34px;margin-top:4px;border:1px solid #ccc;border-radius:5px;padding:4px 7px;background:#fff;color:#222;font:14px Arial,sans-serif}.line-style-panel .line-style-controls{display:flex;align-items:center;gap:8px}.line-style-panel input[type=color]{width:44px;padding:2px;flex:none}.line-style-panel button{border:1px solid #ddd;border-radius:5px;padding:6px 9px;background:#f3f3f1;color:#222;font:inherit}.line-style-panel output{font-size:10px;color:#666} .line-style-panel footer{margin-top:10px}html[data-layout-editor] .line-style-hit{pointer-events:stroke}html[data-layout-editor] .line-style-point[data-visible=true]{display:block;pointer-events:all}@media print{.line-style-panel,.line-style-hit,.line-style-point{display:none!important}.line-style-overlay{pointer-events:none!important}}`;
-  styleTag.textContent += `.line-style-overlay .line-style-hit{stroke:transparent!important}.line-style-overlay rect.line-style-selection{fill:none!important;stroke:#4fa4d2!important;stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none!important}@media print{.line-style-selection{display:none!important}}`;
+  styleTag.textContent = `.line-style-overlay{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:30}.line-style-hit{pointer-events:none;stroke:transparent!important;stroke-linecap:round;cursor:move}.line-style-hit.line-style-selected{stroke:transparent!important;stroke-opacity:0!important}.line-style-point{display:none;pointer-events:none;cursor:crosshair}.line-style-panel{position:fixed;z-index:240;top:116px;left:12px;width:min(270px,calc(100vw - 24px));padding:12px;background:#fff;color:#222;border:1px solid #ddd;border-radius:10px;box-shadow:0 8px 28px #0003;font:13px/1.4 Nanum,sans-serif}.line-style-panel[hidden]{display:none}.line-style-panel header,.line-style-panel footer{display:flex;align-items:center;justify-content:space-between;gap:8px}.line-style-panel header strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.line-style-panel label{display:block;margin-top:9px;color:#555;font-size:11px}.line-style-panel input{display:block;width:100%;height:34px;margin-top:4px;border:1px solid #ccc;border-radius:5px;padding:4px 7px;background:#fff;color:#222;font:14px Arial,sans-serif}.line-style-panel .line-style-controls{display:flex;align-items:center;gap:8px}.line-style-panel input[type=color]{width:44px;padding:2px;flex:none}.line-style-panel button{border:1px solid #ddd;border-radius:5px;padding:6px 9px;background:#f3f3f1;color:#222;font:inherit}.line-style-panel output{font-size:10px;color:#666} .line-style-panel footer{margin:0}html[data-layout-editor] .line-style-hit{pointer-events:visibleStroke}html[data-layout-editor] .line-style-point[data-visible=true]{display:block;pointer-events:all}@media print{.line-style-panel,.line-style-hit,.line-style-point{display:none!important}.line-style-overlay{pointer-events:none!important}}`;
+  styleTag.textContent += `.line-style-overlay .line-style-hit{stroke:transparent!important}.line-style-overlay rect.line-style-selection{fill:none!important;stroke:#4fa4d2!important;stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none!important}.line-style-point[data-layout-selected=true]{display:block;pointer-events:none!important}@media print{.line-style-selection,.line-style-point{display:none!important}}`;
   document.head.append(styleTag);
   const panel = document.createElement('aside');
   panel.className = 'line-style-panel';
   panel.hidden = true;
   panel.setAttribute('aria-label', '선 편집');
-  panel.innerHTML = '<header data-panel-grip><div class="editor-panel-heading"><strong>선</strong><span data-line-title>선 편집</span></div><button type="button" data-line-close aria-label="닫기">✕</button></header><div class="line-style-controls"><label class="line-style-color-field">색상<input type="color" data-line-color aria-label="선 색상"></label><label>두께 (px)<input type="number" data-line-width min="0.5" max="30" step="0.5"></label></div><footer><output aria-live="polite"></output><button type="button" data-line-delete>삭제</button></footer>';
+  panel.innerHTML = '<header data-panel-grip><strong>선</strong><button type="button" data-line-close aria-label="닫기">✕</button></header><label class="line-style-color-field">색상<input type="color" data-line-color aria-label="선 색상"></label><section class="line-style-width"><span>두께</span><button type="button" data-line-width-scrub aria-label="두께 조절, 가로로 끌기" title="가로로 끌어 두께 조절"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10h14M3 10l3-3M3 10l3 3m11-3-3-3m3 3-3 3"/></svg></button><input type="number" data-line-width min="0.5" max="30" step="0.5" aria-label="두께 (px)"><span>px</span></section><section class="line-style-choice line-style-dash"><span>선</span><div role="group" aria-label="선 모양"><button type="button" data-line-dash="solid" aria-label="실선" title="실선"><svg viewBox="0 0 36 10" aria-hidden="true"><path d="M3 5H33"/></svg></button><button type="button" data-line-dash="dashed" aria-label="파선" title="파선"><svg viewBox="0 0 36 10" aria-hidden="true"><path d="M3 5H33" stroke-dasharray="7 5"/></svg></button><button type="button" data-line-dash="dotted" aria-label="점선" title="점선"><svg viewBox="0 0 36 10" aria-hidden="true"><path d="M3 5H33" stroke-linecap="round" stroke-dasharray="0.1 5.9"/></svg></button></div></section><section class="line-style-choice"><span>시작</span><div role="group" aria-label="시작 표시"><button type="button" data-line-start="none">없음</button><button type="button" data-line-start="arrow" aria-label="시작 화살표">←</button></div><span>끝</span><div role="group" aria-label="끝 표시"><button type="button" data-line-end="none">없음</button><button type="button" data-line-end="arrow" aria-label="끝 화살표">→</button></div></section><section class="line-style-opacity"><label for="line-style-opacity">불투명도</label><input type="range" id="line-style-opacity" data-line-opacity min="0" max="1" step="0.05"><output data-line-opacity-value></output></section><label class="line-style-cap"><input type="checkbox" data-line-cap> 둥근 끝</label><footer><button type="button" data-line-reset>↺ 초기화</button><output aria-live="polite"></output></footer>';
   document.body.append(panel);
   window.naiFloatingPanels?.register(panel, 'line');
   const color = panel.querySelector('[data-line-color]');
   const width = panel.querySelector('[data-line-width]');
-  const status = panel.querySelector('output');
+  const widthScrub = panel.querySelector('[data-line-width-scrub]');
+  const opacity = panel.querySelector('[data-line-opacity]');
+  const opacityValue = panel.querySelector('[data-line-opacity-value]');
+  let widthDrag = null;
+  const status = panel.querySelector('footer output');
   const snapXGuide=document.createElement('div'), snapYGuide=document.createElement('div');
   snapXGuide.className='layout-snap-guide layout-snap-guide-x'; snapYGuide.className='layout-snap-guide layout-snap-guide-y';
   snapXGuide.dataset.lineSnapGuide=''; snapYGuide.dataset.lineSnapGuide='';
@@ -67,6 +72,10 @@
     if (/^#[\da-f]{6}$/i.test(style.color)) out.color = style.color;
     const stroke = Number(style.width);
     if (Number.isFinite(stroke) && stroke >= .5 && stroke <= 30) out.width = stroke;
+    if (Number.isFinite(style.opacity) && style.opacity >= 0 && style.opacity <= 1) out.opacity = style.opacity;
+    if (['solid','dashed','dotted'].includes(style.dash)) out.dash = style.dash;
+    for (const field of ['start','end']) if (['none','arrow'].includes(style[field])) out[field] = style[field];
+    if (['round','butt'].includes(style.cap)) out.cap = style.cap;
     for (const field of ['dx1','dy1','dx2','dy2']) {
       const value = Number(style[field]);
       if (Number.isFinite(value) && value >= -3000 && value <= 3000 && value !== 0) out[field] = value;
@@ -337,6 +346,7 @@
     }
     if(!projectableSource&&entry.hiddenPointer){const own=entry.hiddenPointer;if(entry.source.style.getPropertyValue('pointer-events')==='none'&&entry.source.style.getPropertyPriority('pointer-events')==='important'){if(own.value)entry.source.style.setProperty('pointer-events',own.value,own.priority);else entry.source.style.removeProperty('pointer-events');}entry.hiddenPointer=null;}
     if(addedLineRoot(entry)&&rank!==undefined)entry.render.contentLayer.style.setProperty('z-index',String(rank),'important');
+    if(entry.render.markerDefs.parentNode!==entry.render.visual.parentNode)entry.render.visual.parentNode?.prepend(entry.render.markerDefs);
     syncRenderLayers(entry);
     const style = clean(saved[entry.id]);
     const independent = entry.kind === 'border' && entry.source.matches('.v2-network-lane li');
@@ -352,11 +362,18 @@
     visual.setAttribute('stroke', colorValue);
     visual.setAttribute('stroke-width', strokeWidth);
     const sourceStyle=getComputedStyle(entry.source);
-    visual.setAttribute('stroke-dasharray',sourceStyle.strokeDasharray);
+    const dash=style?.dash==='dashed'?'8 5':style?.dash==='dotted'?'1 4':style?.dash==='solid'?'none':sourceStyle.strokeDasharray;
+    visual.setAttribute('stroke-dasharray',dash);
     visual.setAttribute('stroke-dashoffset',sourceStyle.strokeDashoffset);
+    visual.setAttribute('opacity',String(style?.opacity??(Number(sourceStyle.opacity)||1)));
+    visual.setAttribute('stroke-linecap',style?.cap||sourceStyle.strokeLinecap);
+    const markerId=`nai-line-arrow-${entry.markerId}`;
+    visual.setAttribute('marker-start',style?.start?(style.start==='arrow'?`url(#${markerId}-start)`:'none'):sourceStyle.markerStart);
+    visual.setAttribute('marker-end',style?.end?(style.end==='arrow'?`url(#${markerId}-end)`:'none'):sourceStyle.markerEnd);
+    entry.render.markerDefs.querySelectorAll('path').forEach(path=>path.setAttribute('fill',colorValue));
     const layoutVisible=visibleForLayout(entry);
     visual.setAttribute('visibility', lineVisualVisible(style,independent,ranked,projectableSource,layoutVisible) ? 'visible' : 'hidden');
-    hit.setAttribute('stroke-width', Math.max(14, strokeWidth + 8));
+    hit.setAttribute('stroke-width', Math.max(14 / (scaleOf(entry.slide) || 1), strokeWidth + 8));
     hit.setAttribute('visibility', style?.deleted||!layoutVisible ? 'hidden' : 'visible');
     hit.classList.toggle('line-style-selected',layoutSelected.has(entry.id)&&!style?.deleted);
     const selected = (layoutSelected.has(entry.id)||active===entry) && !style?.deleted;
@@ -364,11 +381,16 @@
     selection.setAttribute('visibility',selected?'visible':'hidden');
     if(selected){selection.setAttribute('x',Math.min(geo.x1,geo.x2)-pad);selection.setAttribute('y',Math.min(geo.y1,geo.y2)-pad);selection.setAttribute('width',Math.abs(geo.x2-geo.x1)+pad*2);selection.setAttribute('height',Math.abs(geo.y2-geo.y1)+pad*2);}
     const editing = active === entry && !style?.deleted && document.documentElement.hasAttribute('data-layout-editor');
+    const layoutPoint = layoutSelected.has(entry.id) && !editing && !style?.deleted;
     points.forEach((point, i) => {
       point.setAttribute('cx', i ? geo.x2 : geo.x1);
       point.setAttribute('cy', i ? geo.y2 : geo.y1);
-      point.dataset.visible = String(editing);
-      point.setAttribute('visibility', editing ? 'visible' : 'hidden');
+      point.dataset.visible = String(editing || layoutPoint);
+      point.dataset.layoutSelected = String(layoutPoint);
+      point.setAttribute('r', layoutPoint ? 4 / (scaleOf(entry.slide) || 1) : 6);
+      point.setAttribute('fill', layoutPoint ? '#4fa4d2' : '#fff');
+      point.setAttribute('stroke', layoutPoint ? '#4fa4d2' : '#ef685a');
+      point.setAttribute('visibility', editing || layoutPoint ? 'visible' : 'hidden');
     });
   }
   function paintSlide(slide) { entries.filter(entry => entry.slide === slide).forEach(paint); }
@@ -398,7 +420,7 @@
     removed.forEach(entry => {
       hideOriginal(entry, false);
       releaseRanked(entry);
-      [entry.render?.visual, entry.render?.hit, entry.render?.selection, ...(entry.render?.points || [])].forEach(node => node?.remove());
+      [entry.render?.visual, entry.render?.hit, entry.render?.selection, entry.render?.markerDefs, ...(entry.render?.points || [])].forEach(node => node?.remove());
     });
     const removedSet=new Set(removed),addedEntries=removed.filter(entry=>entry.render?.addedRoot),addedRoots=new Set(addedEntries.map(entry=>entry.render.addedRoot)),addedSlides=new Set(addedEntries.map(entry=>entry.slide));
     for(const addedRoot of addedRoots){
@@ -411,17 +433,19 @@
   function capture(entry) {
     const geometry = currentLine(entry), slide = entry.slide, width = slide.offsetWidth || 1123, height = slide.offsetHeight || 794;
     const style = clean(saved[entry.id]) || {};
-    const sourceStyle=getComputedStyle(entry.source),dash=sourceStyle.strokeDasharray,offset=sourceStyle.strokeDashoffset,cap=sourceStyle.strokeLinecap;
+    const sourceStyle=getComputedStyle(entry.source),offset=sourceStyle.strokeDashoffset,cap=sourceStyle.strokeLinecap;
     const dashNumber='(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:px|%)?';
     const dashValid=value=>value==='none'||typeof value==='string'&&value.length<=200&&/^[\x20-\x7E]+$/.test(value)&&new RegExp(`^${dashNumber}(?:(?: *, *| +)${dashNumber}){0,31}$`).test(value)&&[...value.matchAll(/[0-9]+(?:\.[0-9]*)?|\.[0-9]+/g)].every(match=>Number.isFinite(Number(match[0]))&&Number(match[0])<=10000);
     const offsetValid=value=>/^[\x20-\x7E]+$/.test(value)&&/^-?(?:[0-9]+(?:\.\d*)?|\.[0-9]+)(?:px|%)?$/.test(value)&&Number.isFinite(Number.parseFloat(value))&&Math.abs(Number.parseFloat(value))<=10000;
-    const computedWidth=Number.parseFloat(sourceStyle.strokeWidth),lineAttrs={x1:geometry.x1,y1:geometry.y1,x2:geometry.x2,y2:geometry.y2,stroke:style.color||(visibleColor(sourceStyle.stroke)?sourceStyle.stroke:entry.baseColor),'stroke-width':style.width||(Number.isFinite(computedWidth)&&computedWidth<=10000?computedWidth:entry.baseWidth)};
+    const computedWidth=Number.parseFloat(sourceStyle.strokeWidth),opacityValue=style.opacity??(Number.isFinite(Number(sourceStyle.opacity))?Number(sourceStyle.opacity):1),lineAttrs={x1:geometry.x1,y1:geometry.y1,x2:geometry.x2,y2:geometry.y2,stroke:style.color||(visibleColor(sourceStyle.stroke)?sourceStyle.stroke:entry.baseColor),'stroke-width':style.width||(Number.isFinite(computedWidth)&&computedWidth<=10000?computedWidth:entry.baseWidth)};
+    const dash=style.dash==='dashed'?'8 5':style.dash==='dotted'?'1 4':style.dash==='solid'?'none':sourceStyle.strokeDasharray;
     if(dash&&dashValid(dash))lineAttrs['stroke-dasharray']=dash;
     if(offset&&offset!=='0px'&&offsetValid(offset))lineAttrs['stroke-dashoffset']=offset;
-    if(['butt','round','square'].includes(cap))lineAttrs['stroke-linecap']=cap;
+    if(['butt','round','square'].includes(cap))lineAttrs['stroke-linecap']=style.cap||cap;
     const root=entry.source.closest('svg[data-added-element-id]')||entry.source.closest('svg');
     const zIndex=root?getComputedStyle(root).zIndex:'auto';
-    return { tag:'svg', style:{ position:'absolute', left:'0px', top:'0px', width:`${width}px`, height:`${height}px`, overflow:'visible', pointerEvents:'none', zIndex }, attrs:{ viewBox:`0 0 ${width} ${height}`, width, height }, children:[{ tag:'line', style:{}, attrs:lineAttrs, children:[] }] };
+    const children=[{ tag:'line', style:{}, attrs:lineAttrs, children:[] }];
+    return { tag:'svg', style:{ position:'absolute', left:'0px', top:'0px', width:`${width}px`, height:`${height}px`, overflow:'visible', pointerEvents:'none', zIndex, opacity:opacityValue }, attrs:{ viewBox:`0 0 ${width} ${height}`, width, height }, children };
   }
   function layoutBounds(entry) {
     const geometry=currentLine(entry), origin=slideOrigin(entry.slide), scale=scaleOf(entry.slide), radius=((clean(saved[entry.id])?.width)||entry.baseWidth)*scale/2;
@@ -477,18 +501,28 @@
   }
   function entryForTarget(target) { const hit=target?.closest?.('[data-line-id]');return hit&&byId.get(hit.dataset.lineId)||null; }
   function persistForLayout() { persist(); }
+  function snapTargetsFor(slide) {
+    const origin=slide.getBoundingClientRect(), scale=scaleOf(slide);
+    return [...slide.querySelectorAll('[data-text-style-id],svg.icon,img[data-image-style-id],.ag-flow-icon,svg[data-nai-shape],div[data-added-element-id][data-layout-style-id]')].map(node => {
+      if (node.isConnected === false || window.naiLayoutEditor?.isDeleted?.(node)) return null;
+      const visual=node.matches('img[data-image-style-id]') ? document.querySelector(`.image-style-frame[data-image-style-id="${CSS.escape(node.dataset.imageStyleId)}"]`) || node : node;
+      if (visual.isConnected === false || visual.getClientRects().length === 0) return null;
+      for (let ancestor=visual;ancestor;ancestor=ancestor.parentElement) {
+        const style=getComputedStyle(ancestor);
+        if (style.display==='none'||style.visibility==='hidden'||Number(style.opacity)===0) return null;
+        if (ancestor===slide) break;
+      }
+      const rect=visual.getBoundingClientRect();
+      return rect.width && rect.height
+        ? {left:(rect.left-origin.left)/scale,right:(rect.right-origin.left)/scale,top:(rect.top-origin.top)/scale,bottom:(rect.bottom-origin.top)/scale}
+        : null;
+    }).filter(Boolean);
+  }
   function snapCreation(slide, start, endpoint, shift) {
     const geometry = moveGeometry({ x1:start.x,y1:start.y,x2:start.x,y2:start.y }, 'end', endpoint.x-start.x, endpoint.y-start.y, shift, null).geometry;
     const snapEnabled = document.querySelector('[data-layout-snap]')?.getAttribute('aria-pressed') !== 'false';
     if (!snapEnabled) return { geometry, matches:{x:null,y:null} };
-    const origin = slide.getBoundingClientRect(), scale = scaleOf(slide);
-    const targets = [...slide.querySelectorAll('[data-text-style-id],svg.icon,img[data-image-style-id],.ag-flow-icon')].map(node => {
-      const visual = node.matches('img[data-image-style-id]') ? document.querySelector(`.image-style-frame[data-image-style-id="${CSS.escape(node.dataset.imageStyleId)}"]`) || node : node;
-      const rect = visual.getBoundingClientRect(), computed = getComputedStyle(visual);
-      return rect.width && rect.height && computed.display !== 'none' && computed.visibility !== 'hidden' && Number(computed.opacity) !== 0
-        ? { left:(rect.left-origin.left)/scale, right:(rect.right-origin.left)/scale, top:(rect.top-origin.top)/scale, bottom:(rect.bottom-origin.top)/scale } : null;
-    }).filter(Boolean);
-    return snapGeometry(geometry, 'end', targets, scale, slide, null, shift);
+    return snapGeometry(geometry, 'end', snapTargetsFor(slide), scaleOf(slide), slide, null, shift);
   }
   window.naiLineEditor = {
     registerRoot: registerTree,
@@ -528,16 +562,25 @@
     catch { status.textContent = '저장하지 못했습니다. 다시 시도해 주세요.'; }
   }
   function snapshot(entry) { return clean(saved[entry.id]); }
-  function restore(entry, style) {
+  function syncControls(entry) {
+    if (!entry) return;
+    const style=clean(saved[entry.id])||{}, source=getComputedStyle(entry.source), dash=style.dash||(['1','2'].includes(source.strokeDasharray.trim().split(/[ ,]+/)[0])?'dotted':source.strokeDasharray==='none'?'solid':'dashed');
+    color.value=style.color||entry.baseColor;
+    width.value=style.width||entry.baseWidth;
+    opacity.value=style.opacity??(Number(source.opacity)||1);
+    opacityValue.textContent=`${Math.round(Number(opacity.value)*100)}%`;
+    panel.querySelector('[data-line-cap]').checked=(style.cap||source.strokeLinecap)==='round';
+    panel.querySelectorAll('[data-line-dash]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.lineDash===dash)));
+    for(const field of ['start','end'])panel.querySelectorAll(`[data-line-${field}]`).forEach(button=>button.setAttribute('aria-pressed',String(button.getAttribute(`data-line-${field}`)===style[field])));
+  }
+  function restore(entry, style, persistNow = true) {
     if (style) saved[entry.id] = { ...style }; else delete saved[entry.id];
     paint(entry);
     if (active === entry) {
-      const current = clean(saved[entry.id]) || {};
-      color.value = current.color || entry.baseColor;
-      width.value = current.width || entry.baseWidth;
+      syncControls(entry);
       if (!drag && document.documentElement.hasAttribute('data-layout-editor') && entry.slide.closest('.page')?.classList.contains('active')) positionPanel(entry);
     }
-    persist();
+    if (persistNow) persist();
   }
   function same(a, b) { return JSON.stringify(a || {}) === JSON.stringify(b || {}); }
   function record(entry, before, coalesceKey = null) {
@@ -553,6 +596,7 @@
     record(current.entry, current.before);
   }
   function positionPanel(entry) {
+    if (drag) return;
     panel.hidden = false;
     const line = currentLine(entry), origin = slideOrigin(entry.slide), scale = scaleOf(entry.slide);
     const points = [
@@ -579,17 +623,14 @@
     panel.style.left=`${chosen.left}px`;
     panel.style.top=`${chosen.top}px`;
   }
-  function choose(entry, preserveLayoutSelection = false) {
+  function choose(entry, preserveLayoutSelection = false, deferPanel = false) {
     finishEdit();
     const previous = active;
     active = entry;
     if (previous) paint(previous);
-    const style = clean(saved[entry.id]) || {};
-    panel.querySelector('[data-line-title]').textContent = entry.label;
-    color.value = style.color || entry.baseColor;
-    width.value = style.width || entry.baseWidth;
+    syncControls(entry);
     paint(entry);
-    positionPanel(entry);
+    if (!deferPanel) positionPanel(entry);
     if (!preserveLayoutSelection) window.dispatchEvent(new CustomEvent('nai-line-selected'));
   }
   function close() { if (drag) finish({ pointerId:drag.pointerId }, true); finishEdit(); clearSnapGuides(); const previous = active; active = null; if (previous) paint(previous); panel.hidden = true; }
@@ -597,13 +638,18 @@
     if (!active) return;
     beginEdit();
     const style = clean(saved[active.id]) || {};
-    const next = field === 'color' ? value : Number(value);
+    const next = ['color','dash','start','end','cap'].includes(field) ? value : Number(value);
     if (field === 'color' && !/^#[\da-f]{6}$/i.test(next)) return;
     if (field === 'width' && (!Number.isFinite(next) || next < .5 || next > 30)) return;
+    if (field === 'opacity' && (!Number.isFinite(next) || next < 0 || next > 1)) return;
+    if (field === 'dash' && !['solid','dashed','dotted'].includes(next)) return;
+    if (['start','end'].includes(field) && !['none','arrow'].includes(next)) return;
+    if (field === 'cap' && !['round','butt'].includes(next)) return;
     style[field] = next;
     saved[active.id] = style;
     status.textContent = '미리보기';
     paint(active);
+    syncControls(active);
   }
   function register(slide, source, kind, side, baseColor, baseWidth) {
     if (!visibleColor(baseColor) || !Number.isFinite(baseWidth) || baseWidth < .5 || baseWidth > 30) return;
@@ -620,7 +666,7 @@
     }
     const originalName = kind === 'border' ? `border-${side}-color` : kind === 'hr' ? 'visibility' : 'stroke';
     const baseTranslate = getComputedStyle(source).translate.match(/-?[\d.]+px/g)?.map(parseFloat) || [0,0];
-    const entry = { id, slide, source, kind, side, baseColor, baseWidth, baseTranslate, sourceAuthoredHidden:authoredVisibilityHidden(source), original:{ value:source.style.getPropertyValue(originalName), priority:source.style.getPropertyPriority(originalName) }, hiddenOriginal:null, hiddenOwner:null, hiddenPointer:null, render:null, label:source.getAttribute('aria-label') || source.title || source.textContent.trim().slice(0,35) || (kind === 'border' ? `테두리 ${side}` : '구분선') };
+    const entry = { id, markerId:nextMarkerId++, slide, source, kind, side, baseColor, baseWidth, baseTranslate, sourceAuthoredHidden:authoredVisibilityHidden(source), original:{ value:source.style.getPropertyValue(originalName), priority:source.style.getPropertyPriority(originalName) }, hiddenOriginal:null, hiddenOwner:null, hiddenPointer:null, render:null, label:source.getAttribute('aria-label') || source.title || source.textContent.trim().slice(0,35) || (kind === 'border' ? `테두리 ${side}` : '선') };
     const {content,ui,root}=renderLayers(entry);
     const visual = document.createElementNS(ns, 'line');
     visual.setAttribute('stroke-linecap', 'butt');
@@ -652,7 +698,13 @@
     });
     content.append(visual, hit);
     ui.append(selection, ...points);
-    entry.render = { visual, hit, selection, points, contentLayer:content, uiLayer:ui, addedRoot:root };
+    const markerDefs=document.createElementNS(ns,'defs');
+    for(const [suffix,reverse] of [['start',true],['end',false]]){
+      const marker=document.createElementNS(ns,'marker');marker.setAttribute('id',`nai-line-arrow-${entry.markerId}-${suffix}`);marker.setAttribute('viewBox','0 0 10 10');marker.setAttribute('refX',reverse?'1':'9');marker.setAttribute('refY','5');marker.setAttribute('markerWidth','8');marker.setAttribute('markerHeight','8');marker.setAttribute('markerUnits','strokeWidth');marker.setAttribute('orient','auto');
+      const path=document.createElementNS(ns,'path');path.setAttribute('d',reverse?'M 10 0 L 0 5 L 10 10 z':'M 0 0 L 10 5 L 0 10 z');path.setAttribute('fill',baseColor);marker.append(path);markerDefs.append(marker);
+    }
+    entry.render = { visual, hit, selection, points, markerDefs, contentLayer:content, uiLayer:ui, addedRoot:root };
+    content.prepend(markerDefs);
     entries.push(entry); byId.set(id, entry);
     if (Object.hasOwn(saved, id)) {
       const style = clean(saved[id]);
@@ -700,6 +752,31 @@
   width.addEventListener('input', () => update('width', width.value));
   width.addEventListener('change', finishEdit);
   width.addEventListener('focusout', finishEdit);
+  opacity.addEventListener('focus', beginEdit);
+  opacity.addEventListener('input', () => update('opacity', opacity.value));
+  opacity.addEventListener('change', finishEdit);
+  panel.querySelectorAll('[data-line-dash]').forEach(button=>button.addEventListener('click',()=>{finishEdit();update('dash',button.dataset.lineDash);finishEdit();}));
+  for(const field of ['start','end'])panel.querySelectorAll(`[data-line-${field}]`).forEach(button=>button.addEventListener('click',()=>{finishEdit();update(field,button.getAttribute(`data-line-${field}`));finishEdit();}));
+  panel.querySelector('[data-line-cap]').addEventListener('change',event=>{finishEdit();update('cap',event.target.checked?'round':'butt');finishEdit();});
+  panel.querySelector('[data-line-reset]').addEventListener('click',()=>{
+    if(!active)return;finishEdit();const entry=active,before=snapshot(entry),next={};for(const field of ['dx1','dy1','dx2','dy2'])if(before&&Object.hasOwn(before,field))next[field]=before[field];if(Object.keys(next).length)saved[entry.id]=next;else delete saved[entry.id];paint(entry);syncControls(entry);status.textContent='초기화 미리보기';record(entry,before);
+  });
+  widthScrub.addEventListener('pointerdown',event=>{
+    if(!active||event.button!==0)return;event.preventDefault();beginEdit();widthDrag={pointerId:event.pointerId,x:event.clientX,start:Number(width.value)||active.baseWidth};widthScrub.setPointerCapture?.(event.pointerId);
+  });
+  widthScrub.addEventListener('keydown',event=>{
+    const delta=event.key==='ArrowRight'||event.key==='ArrowUp'?.5:event.key==='ArrowLeft'||event.key==='ArrowDown'?-.5:0;
+    if(!delta)return;event.preventDefault();beginEdit();update('width',Math.max(.5,Math.min(30,(Number(width.value)||active.baseWidth)+delta)));
+  });
+  widthScrub.addEventListener('keyup',event=>{if(event.key.startsWith('Arrow'))finishEdit();});
+  document.addEventListener('pointermove',event=>{
+    if(!widthDrag||event.pointerId!==widthDrag.pointerId)return;
+    const next=Math.max(.5,Math.min(30,Math.round((widthDrag.start+(event.clientX-widthDrag.x)*.08)*2)/2));
+    update('width',next);
+  },true);
+  document.addEventListener('pointerup',event=>{
+    if(!widthDrag||event.pointerId!==widthDrag.pointerId)return;const id=widthDrag.pointerId;widthDrag=null;if(widthScrub.hasPointerCapture?.(id))widthScrub.releasePointerCapture(id);finishEdit();
+  },true);
   panel.querySelector('[data-line-close]').addEventListener('click', close);
   document.addEventListener('click', event => {
     if (event.target.closest?.('[data-layout-snap]')?.getAttribute('aria-pressed') === 'false') clearSnapGuides();
@@ -712,7 +789,6 @@
     record(entry, before);
     close();
   }
-  panel.querySelector('[data-line-delete]').addEventListener('click', () => { if (active) deleteLine(active); });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && window.naiElementTools?.cancelPending?.()) { event.preventDefault(); event.stopImmediatePropagation(); return; }
     const target = event.target.closest?.('[data-line-id]');
@@ -762,23 +838,33 @@
     if (!document.documentElement.hasAttribute('data-layout-editor') || event.button !== 0) return;
     if (!entry) return;
     finishEdit();
-    if (active !== entry) choose(entry);
+    panel.hidden = true;
+    if (active !== entry) choose(entry, false, true);
     event.preventDefault(); event.stopImmediatePropagation();
     const base = elementLine(entry), start = currentLine(entry);
-    const slideRect = entry.slide.getBoundingClientRect(), scale = scaleOf(entry.slide);
-    const snapTargets = [...entry.slide.querySelectorAll('[data-text-style-id],svg.icon,img[data-image-style-id],.ag-flow-icon')].map(node => {
-      const visual = node.matches('img[data-image-style-id]') ? document.querySelector(`.image-style-frame[data-image-style-id="${CSS.escape(node.dataset.imageStyleId)}"]`) || node : node;
-      const rect = visual.getBoundingClientRect(), style = getComputedStyle(visual);
-      return rect.width && rect.height && style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) !== 0
-        ? { left:(rect.left-slideRect.left)/scale, right:(rect.right-slideRect.left)/scale, top:(rect.top-slideRect.top)/scale, bottom:(rect.bottom-slideRect.top)/scale }
-        : null;
-    }).filter(Boolean);
+    const snapTargets = snapTargetsFor(entry.slide);
     drag = { entry, target, pointerId:event.pointerId, point:target.dataset.linePoint, x:event.clientX, y:event.clientY, base, start, before:snapshot(entry), axis:null, moved:false, snapTargets };
     window.naiEditHistory?.setBusy('line-drag', true);
     target.setPointerCapture?.(event.pointerId);
   }, true);
+  function handoffLateDuplicate(event,current) {
+    const { entry, before, x, y } = current;
+    restore(entry,before,false);
+    drag=null;
+    window.naiEditHistory?.setBusy('line-drag',false);
+    clearSnapGuides();
+    window.naiLayoutEditor?.selectNodes?.([entry.source]);
+    const rect=entry.slide.getBoundingClientRect(),scale=scaleOf(entry.slide);
+    const start={x:(x-rect.left)/scale,y:(y-rect.top)/scale};
+    const started=window.naiElementTools?.duplicateLayoutSelection?.(event,current.target,entry.slide,start,false);
+    if(!started){drag=current;window.naiEditHistory?.setBusy('line-drag',true);return false;}
+    event.preventDefault(); event.stopImmediatePropagation();
+    return true;
+  }
   document.addEventListener('pointermove', event => {
     if (!drag || event.pointerId !== drag.pointerId) return;
+    if (event.pointerType === 'mouse' && event.buttons === 0) return finish(event);
+    if (!drag.point && event.altKey && handoffLateDuplicate(event,drag)) return;
     const scale = scaleOf(drag.entry.slide);
     let dx = (event.clientX-drag.x)/scale, dy = (event.clientY-drag.y)/scale;
     if (Math.abs(dx)+Math.abs(dy) > 1) drag.moved = true;
@@ -814,7 +900,23 @@
   }
   document.addEventListener('pointerup', event => finish(event), true);
   document.addEventListener('pointercancel', event => finish(event, true), true);
-  document.addEventListener('lostpointercapture', event => finish(event, true), true);
+  function resumeLineCapture(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (event.target !== drag.target && event.target !== document) return;
+    // SVG hit paths may be detached during paint. Only an actual cancel rolls back.
+    const slide = drag.entry.slide;
+    if (drag.target === slide || !slide.isConnected) return;
+    try {
+      slide.setPointerCapture(event.pointerId);
+      drag.target = slide;
+    } catch {
+      // Document pointerup still finishes a release already in flight.
+    }
+  }
+  document.addEventListener('lostpointercapture', resumeLineCapture, true);
+  document.addEventListener('contextmenu', event => {
+    if (drag) event.preventDefault();
+  }, true);
   window.addEventListener('blur', () => { clearSnapGuides(); if (drag) finish({ pointerId:drag.pointerId }, true); });
   const modeObserver = new MutationObserver(() => {
     if (document.documentElement.hasAttribute('data-layout-editor')) return;

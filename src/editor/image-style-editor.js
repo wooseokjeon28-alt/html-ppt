@@ -1,6 +1,6 @@
 (() => {
   const key = 'nai-image-styles-2027-v1';
-  const limits = { width: [1, 3000], height: [1, 3000], x: [-3000, 3000], y: [-3000, 3000], rotation: [-180, 180], zoom: [100, 500], cropX: [0, 100], cropY: [0, 100], imageWidth: [1, 1000000000], imageX: [-1000000000, 1000000000], imageY: [-1000000000, 1000000000] };
+  const limits = { width: [1, 3000], height: [1, 3000], x: [-3000, 3000], y: [-3000, 3000], rotation: [-180, 180], zoom: [100, 500], cropX: [0, 100], cropY: [0, 100], opacity: [0, 1], imageWidth: [1, 1000000000], imageX: [-1000000000, 1000000000], imageY: [-1000000000, 1000000000] };
   const radiusCorners = ['TL', 'TR', 'BR', 'BL'];
   function validRadius(value) {
     const text = String(value).trim();
@@ -63,7 +63,7 @@
     const id = img.dataset.editorId || `${scope}-${[...slide.querySelectorAll('img')].indexOf(img)}`;
     img.dataset.imageStyleId = id;
     img.title = '클릭해서 이미지 크기·위치·자르기 변경';
-    const item = { img, id, slide, frame: null, anchor: null, anchorPointerState:null, seedStyle:bakedStyle(img,slide), originalVisibility: img.style.visibility, originalOpacity: img.style.getPropertyValue('opacity'), originalOpacityPriority: img.style.getPropertyPriority('opacity'), originalPointerEvents:img.style.pointerEvents, computedOpacity: getComputedStyle(img).opacity, mode: 'move' };
+    const item = { img, id, slide, frame: null, anchor: null, anchorPointerState:null, seedStyle:bakedStyle(img,slide), originalSrc:img.getAttribute('src')||img.src, originalSrcset:img.getAttribute('srcset'), originalVisibility: img.style.visibility, originalOpacity: img.style.getPropertyValue('opacity'), originalOpacityPriority: img.style.getPropertyPriority('opacity'), originalPointerEvents:img.style.pointerEvents, computedOpacity: getComputedStyle(img).opacity, mode: 'move' };
     images.push(item);
     img.addEventListener('load', () => { paint(item); if (active === item) refresh(); });
     img.addEventListener('animationend', () => paint(item));
@@ -78,6 +78,9 @@
       if (Number.isFinite(value) && value >= min && value <= max) result[field] = field === 'rotation' ? normalizedAngle(value) : value;
     }
     if (['cover', 'contain'].includes(style?.fit)) result.fit = style.fit;
+    if (style?.flipX === true) result.flipX = true;
+    if (style?.flipY === true) result.flipY = true;
+    if (typeof style?.src === 'string' && style.src.length <= 440*1024 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(style.src)) result.src = style.src;
     for (const corner of radiusCorners) if (validRadius(style?.[`radius${corner}`])) result[`radius${corner}`] = String(style[`radius${corner}`]).trim();
     if (['imageWidth','imageX','imageY'].every(field => Number.isFinite(Number(style?.[field])) && style[field] !== null)) {
       for (const field of ['imageWidth','imageX','imageY']) {
@@ -115,6 +118,7 @@
   let suppressClick = false;
   let cropDraft = null;
   let previewMotionActive = false;
+  let replacementBusy = false;
   const cropScene = document.createElement('div');
   cropScene.className = 'image-crop-scene';
   cropScene.dataset.imageCropUi = '';
@@ -127,7 +131,7 @@
   radiusPanel.dataset.commentUi = '';
   radiusPanel.dataset.toolModeUi = '';
   radiusPanel.hidden = true;
-  radiusPanel.innerHTML = '<header data-panel-grip><strong>이미지 모서리</strong><button type="button" data-radius-close aria-label="이미지 모서리 패널 닫기">×</button></header><div class="image-radius-shared"><label>모서리 반경 (px)<input type="number" min="0" max="3000" step="1" data-radius-shared aria-label="모든 모서리 반경 (px)" placeholder="—"></label><button type="button" data-radius-corners aria-label="개별 모서리 반경 편집" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 7V5a3 3 0 0 1 3-3h2m2 0h2a3 3 0 0 1 3 3v2m0 2v2a3 3 0 0 1-3 3h-2m-2 0H5a3 3 0 0 1-3-3v-2"/></svg></button></div><div class="image-radius-corners" data-radius-grid hidden><label>왼쪽 위 (px)<input type="number" min="0" max="3000" step="1" data-radius="TL" aria-label="왼쪽 위 반경 (px)"></label><label>오른쪽 위 (px)<input type="number" min="0" max="3000" step="1" data-radius="TR" aria-label="오른쪽 위 반경 (px)"></label><label>왼쪽 아래 (px)<input type="number" min="0" max="3000" step="1" data-radius="BL" aria-label="왼쪽 아래 반경 (px)"></label><label>오른쪽 아래 (px)<input type="number" min="0" max="3000" step="1" data-radius="BR" aria-label="오른쪽 아래 반경 (px)"></label></div>';
+  radiusPanel.innerHTML = '<header data-panel-grip><strong>이미지</strong><button type="button" data-radius-close aria-label="이미지 패널 닫기">×</button></header><div class="image-style-actions"><button type="button" data-image-crop>자르기</button><button type="button" data-image-replace>이미지 교체</button><input type="file" data-image-file accept="image/png,image/jpeg,image/webp" hidden></div><label class="image-style-opacity">불투명도<input type="range" data-image-opacity min="0" max="1" step="0.05"><output data-image-opacity-value></output></label><div class="image-style-flips" role="group" aria-label="뒤집기"><button type="button" data-image-flip="X" aria-pressed="false">좌우 뒤집기</button><button type="button" data-image-flip="Y" aria-pressed="false">상하 뒤집기</button></div><output data-image-status aria-live="polite"></output><div class="image-radius-shared"><label>모서리 반경<input type="number" min="0" max="3000" step="1" data-radius-shared aria-label="모든 모서리 반경 (px)" placeholder="—"></label><button type="button" data-radius-corners aria-label="개별 모서리 반경 편집" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 7V5a3 3 0 0 1 3-3h2m2 0h2a3 3 0 0 1 3 3v2m0 2v2a3 3 0 0 1-3 3h-2m-2 0H5a3 3 0 0 1-3-3v-2"/></svg></button></div><div class="image-radius-corners" data-radius-grid hidden><label title="왼쪽 위 모서리"><svg aria-hidden="true" viewBox="0 0 16 16"><path class="corner-icon-frame" d="M13 3H7a4 4 0 0 0-4 4v6"/><path class="corner-icon-bend" d="M13 3H7a4 4 0 0 0-4 4"/></svg><input type="number" min="0" max="3000" step="1" data-radius="TL" aria-label="왼쪽 위 반경 (px)"></label><label title="오른쪽 위 모서리"><svg aria-hidden="true" viewBox="0 0 16 16"><path class="corner-icon-frame" d="M3 3h6a4 4 0 0 1 4 4v6"/><path class="corner-icon-bend" d="M3 3h6a4 4 0 0 1 4 4"/></svg><input type="number" min="0" max="3000" step="1" data-radius="TR" aria-label="오른쪽 위 반경 (px)"></label><label title="왼쪽 아래 모서리"><svg aria-hidden="true" viewBox="0 0 16 16"><path class="corner-icon-frame" d="M13 13H7a4 4 0 0 1-4-4V3"/><path class="corner-icon-bend" d="M13 13H7a4 4 0 0 1-4-4"/></svg><input type="number" min="0" max="3000" step="1" data-radius="BL" aria-label="왼쪽 아래 반경 (px)"></label><label title="오른쪽 아래 모서리"><svg aria-hidden="true" viewBox="0 0 16 16"><path class="corner-icon-frame" d="M3 13h6a4 4 0 0 0 4-4V3"/><path class="corner-icon-bend" d="M3 13h6a4 4 0 0 0 4-4"/></svg><input type="number" min="0" max="3000" step="1" data-radius="BR" aria-label="오른쪽 아래 반경 (px)"></label></div><button type="button" data-image-reset>↺ 초기화</button>';
   document.body.append(radiusPanel);
   window.naiFloatingPanels?.register(radiusPanel, 'image-radius');
 
@@ -267,6 +271,10 @@
     const show = !!active && active.mode === 'move' && !cropDraft && !drag && selection.length < 2;
     if (!show) { radiusPanel.hidden = true; return; }
     if (radiusPanel.dataset.dismissed === 'true') return;
+    const style=getStyle(active),opacityInput=radiusPanel.querySelector('[data-image-opacity]');
+    if(document.activeElement!==opacityInput)opacityInput.value=style.opacity??Number(active.computedOpacity||1);
+    radiusPanel.querySelector('[data-image-opacity-value]').textContent=`${Math.round(Number(opacityInput.value)*100)}%`;
+    for(const button of radiusPanel.querySelectorAll('[data-image-flip]'))button.setAttribute('aria-pressed',String(style[`flip${button.dataset.imageFlip}`]===true));
     const wasHidden = radiusPanel.hidden;
     if (wasHidden) window.naiFloatingPanels?.place(radiusPanel, active.frame || active.img);
     const shared = radiusPanel.querySelector('[data-radius-shared]');
@@ -283,32 +291,62 @@
     }
   }
   let radiusEdit = null;
+  let panelEdit = null;
   function startRadiusEdit() { if (active && !radiusEdit) radiusEdit = { item:active, before:snapshot(active) }; }
-  function finishRadiusEdit() {
+  function finishRadiusEdit(cancel = false) {
     if (!radiusEdit) return;
-    const { item, before } = radiusEdit; radiusEdit = null;
-    if (!sameStyle(before, snapshot(item))) { persist(); recordChange(item, before); }
+    const { item, before, invalid } = radiusEdit; radiusEdit = null;
+    if (cancel || invalid) {
+      restoreSaved(item, before);
+      const input = document.activeElement;
+      if (cancel && radiusPanel.contains(input)) {
+        if (input.matches('[data-radius-shared]')) input.value = radiusSummary(item);
+        else if (input.matches('[data-radius]')) {
+          const value = imageRadius(item.img)[{ TL:'borderTopLeftRadius', TR:'borderTopRightRadius', BR:'borderBottomRightRadius', BL:'borderBottomLeftRadius' }[input.dataset.radius]];
+          const scalar = /^\s*(\d+(?:\.\d+)?|\.\d+)px\s*$/.exec(value);
+          input.value = scalar?.[1] || '';
+        }
+      }
+    }
+    else if (!sameStyle(before, snapshot(item))) { persist(); recordChange(item, before); }
     refreshRadiusPanel();
   }
   function changeRadius(input) {
+    if (active && !radiusEdit) startRadiusEdit();
     const normalized = normalizeRadius(input.valueAsNumber);
-    if (!active || input.value === '' || normalized === null) return;
-    startRadiusEdit();
-    const style = getStyle(active), value = `${normalized}px`;
+    if (!radiusEdit || active !== radiusEdit.item) return;
+    if (input.value === '' || normalized === null) { radiusEdit.invalid = true; return; }
+    radiusEdit.invalid = false;
+    const item = radiusEdit.item, style = getStyle(item), value = `${normalized}px`;
     const corners = input.matches('[data-radius-shared]') ? radiusCorners : [input.dataset.radius];
     corners.forEach(corner => { style[`radius${corner}`] = value; });
-    setStyle(active, style); paint(active);
+    setStyle(item, style); paint(item); refreshRadiusPanel();
   }
   radiusPanel.addEventListener('focusin', event => { if (event.target.matches('input')) startRadiusEdit(); });
   radiusPanel.addEventListener('input', event => { if (event.target.matches('input')) changeRadius(event.target); });
-  radiusPanel.addEventListener('change', event => { if (event.target.matches('input')) finishRadiusEdit(); });
-  radiusPanel.addEventListener('focusout', event => { if (event.target.matches('input') && !radiusPanel.contains(event.relatedTarget)) finishRadiusEdit(); });
+  radiusPanel.addEventListener('focusout', event => { if (event.target.matches('input')) finishRadiusEdit(); });
+  radiusPanel.addEventListener('keydown', event => {
+    if (!event.target.matches('input')) return;
+    if (event.key === 'Enter') { event.preventDefault(); finishRadiusEdit(); }
+    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishRadiusEdit(true); }
+  });
   radiusPanel.querySelector('[data-radius-corners]').addEventListener('click', event => {
     const grid = radiusPanel.querySelector('[data-radius-grid]'), expanded = grid.hidden;
     grid.hidden = !expanded; event.currentTarget.setAttribute('aria-pressed', String(expanded));
     refreshRadiusPanel();
   });
   radiusPanel.querySelector('[data-radius-close]').addEventListener('click', () => { finishRadiusEdit(); radiusPanel.dataset.dismissed = 'true'; radiusPanel.hidden = true; });
+  radiusPanel.querySelector('[data-image-crop]').addEventListener('click',()=>setMode('crop'));
+  const imageFileInput=radiusPanel.querySelector('[data-image-file]');
+  radiusPanel.querySelector('[data-image-replace]').addEventListener('click',()=>{if(active&&!replacementBusy)imageFileInput.click();});
+  imageFileInput.addEventListener('change',async()=>{const file=imageFileInput.files?.[0];imageFileInput.value='';if(file)await replaceSelectedImage(file);});
+  const opacityInput=radiusPanel.querySelector('[data-image-opacity]');
+  opacityInput.addEventListener('focus',startPanelEdit);
+  opacityInput.addEventListener('input',()=>changeImageOpacity(opacityInput.value));
+  opacityInput.addEventListener('change',()=>finishPanelEdit());
+  opacityInput.addEventListener('focusout',()=>finishPanelEdit());
+  radiusPanel.querySelectorAll('[data-image-flip]').forEach(button=>button.addEventListener('click',()=>toggleImageFlip(button.dataset.imageFlip)));
+  radiusPanel.querySelector('[data-image-reset]').addEventListener('click',resetImageStyle);
   function defaultStyle(item) {
     if (item.seedStyle?.width >= 1 && item.seedStyle?.height >= 1) return { ...item.seedStyle };
     const img = item.img;
@@ -348,12 +386,12 @@
     const geometry = photoGeometry(style, item);
     return { ...style, imageWidth: geometry.width, imageX: geometry.left, imageY: geometry.top };
   }
-  function restoreSaved(item, style) {
+  function restoreSaved(item, style, persistNow = true) {
     if (style === null) delete saved[item.id];
     else saved[item.id] = style && typeof style === 'object' ? { ...style } : style;
     paint(item);
     if (active === item) refresh();
-    persist();
+    if (persistNow) persist();
   }
   function sameStyle(a, b) {
     if (a === b) return true;
@@ -429,6 +467,9 @@
       }
       return;
     }
+    const sourceOverride=clean(saved[item.id]).src;
+    if(sourceOverride){if(img.getAttribute('src')!==sourceOverride)img.setAttribute('src',sourceOverride);img.removeAttribute('srcset');item.replacementApplied=true;}
+    else if(item.replacementApplied){if(item.originalSrc)img.setAttribute('src',item.originalSrc);else img.removeAttribute('src');if(item.originalSrcset!==null)img.setAttribute('srcset',item.originalSrcset);item.replacementApplied=false;}
     if (item.frame) item.frame.hidden = false;
     const rect = visibleRect(img);
     const stackOrder=window.naiLayoutEditor?.stackOrderForNode?.(img);
@@ -469,6 +510,7 @@
     frame.style.zIndex = stackOrder===undefined?(anchorZ === 'auto' ? '' : anchorZ):String(stackOrder);
     img.style.pointerEvents = 'none';
     const clone = frame.querySelector('img');
+    const sourceURL=img.currentSrc||img.src;if(clone.src!==sourceURL)clone.src=sourceURL;
     const scale = scaleOf(item.slide);
     const slideRect = item.slide.getBoundingClientRect();
     frame.style.setProperty('--image-ui-scale',String(1/scale));
@@ -489,12 +531,14 @@
     clone.style.height = `${geometry.height}px`;
     clone.style.left = `${geometry.left}px`;
     clone.style.top = `${geometry.top}px`;
+    clone.style.transformOrigin='center';
+    clone.style.transform=`${style.flipX?'scaleX(-1)':''} ${style.flipY?'scaleY(-1)':''}`.trim();
     img.style.setProperty('opacity', item.originalOpacity, item.originalOpacityPriority);
-    item.computedOpacity = getComputedStyle(img).opacity;
+    item.computedOpacity = style.opacity ?? Number(getComputedStyle(img).opacity);
     img.style.setProperty('opacity', '0', 'important');
     const computed = getComputedStyle(img);
     clone.style.visibility = 'visible';
-    clone.style.opacity = item.computedOpacity;
+    clone.style.opacity = String(item.computedOpacity);
     clone.style.filter = computed.filter;
     clone.style.mixBlendMode = computed.mixBlendMode;
     clone.style.border = computed.border;
@@ -544,7 +588,7 @@
     cropScene.dataset.originY = String(originY);
     const portalPhoto = cropScene.querySelector('[data-crop-photo]');
     if (portalPhoto.src !== (clone.currentSrc || clone.src)) portalPhoto.src = clone.currentSrc || clone.src;
-    Object.assign(portalPhoto.style, { left:`${originX+(photoCenter.x-photo.width*slideScale/2)*sceneScale}px`,top:`${originY+(photoCenter.y-photo.height*slideScale/2)*sceneScale}px`,width:`${photo.width*slideScale*sceneScale}px`,height:`${photo.height*slideScale*sceneScale}px`,transformOrigin:'center',transform:angle?`rotate(${angle}deg)`:'' ,opacity:.38,filter:clone.style.filter,border:clone.style.border });
+    Object.assign(portalPhoto.style, { left:`${originX+(photoCenter.x-photo.width*slideScale/2)*sceneScale}px`,top:`${originY+(photoCenter.y-photo.height*slideScale/2)*sceneScale}px`,width:`${photo.width*slideScale*sceneScale}px`,height:`${photo.height*slideScale*sceneScale}px`,transformOrigin:'center',transform:`${angle?`rotate(${angle}deg)`:''} ${style.flipX?'scaleX(-1)':''} ${style.flipY?'scaleY(-1)':''}`.trim(),opacity:.38,filter:clone.style.filter,border:clone.style.border });
     const photoOutline=cropScene.querySelector('.image-crop-photo-outline');
     Object.assign(photoOutline.style,{left:`${originX+(photoCenter.x-photo.width*slideScale/2)*sceneScale}px`,top:`${originY+(photoCenter.y-photo.height*slideScale/2)*sceneScale}px`,width:`${photo.width*slideScale*sceneScale}px`,height:`${photo.height*slideScale*sceneScale}px`,transformOrigin:'center',transform:angle?`rotate(${angle}deg)`:'' ,borderRadius:getComputedStyle(clone).borderRadius});
     const portalFrame = cropScene.querySelector('.image-crop-frame');
@@ -555,7 +599,7 @@
     Object.assign(inside.style, {
       left:`${photo.left*slideScale*sceneScale}px`, top:`${photo.top*slideScale*sceneScale}px`,
       width:`${photo.width*slideScale*sceneScale}px`, height:`${photo.height*slideScale*sceneScale}px`,
-      opacity:item.computedOpacity, filter:clone.style.filter, border:clone.style.border
+      opacity:item.computedOpacity, filter:clone.style.filter, border:clone.style.border,transform:`${style.flipX?'scaleX(-1)':''} ${style.flipY?'scaleY(-1)':''}`.trim(),transformOrigin:'center'
     });
     for (const handle of cropScene.querySelectorAll('[data-crop-photo-handle]')) {
       const [vertical, horizontal] = handle.dataset.cropPhotoHandle.split('');
@@ -591,7 +635,8 @@
     const anchorZ=getComputedStyle(item.frame||item.anchor||img).zIndex;
     const frameStyle={position:'absolute',left:`${origin.left+style.x}px`,top:`${origin.top+style.y}px`,width:`${style.width}px`,height:`${style.height}px`,overflow:'hidden',borderRadius:radiusShorthand(imageRadius(img)),zIndex:anchorZ};
     if(style.rotation)frameStyle.transform=`rotate(${style.rotation}deg)`;
-    return { tag:'div', style:frameStyle, attrs:{}, children:[{ tag:'img', style:{ position:'absolute', left:`${geometry.left}px`, top:`${geometry.top}px`, width:`${geometry.width}px`, height:`${geometry.height}px`, objectFit:'fill', objectPosition:'0% 0%', border:computed.border, opacity:item.computedOpacity }, attrs:{ src:imageSource(img), alt:img.alt || '', width:img.naturalWidth || 1, height:img.naturalHeight || 1 }, children:[] }] };
+    const imageStyle={ position:'absolute', left:`${geometry.left}px`, top:`${geometry.top}px`, width:`${geometry.width}px`, height:`${geometry.height}px`, objectFit:'fill', objectPosition:'0% 0%', border:computed.border, opacity:style.opacity??item.computedOpacity, transform:`${style.flipX?'scaleX(-1)':''} ${style.flipY?'scaleY(-1)':''}`.trim(), transformOrigin:'center' };
+    return { tag:'div', style:frameStyle, attrs:{}, children:[{ tag:'img', style:imageStyle, attrs:{ src:imageSource(img), alt:img.alt || '', width:img.naturalWidth || 1, height:img.naturalHeight || 1 }, children:[] }] };
   }
   window.naiImageEditor = { capture: captureImage, close, finishHistory:finishRadiusEdit, boundsForLayout, snapshotForLayout, planMoveForLayout, moveForLayout, restoreForLayout, persistForLayoutBatch, enterCrop() { setMode('crop'); }, commitCrop, cancelCrop, previewMotion, endPreviewMotion, refreshAfterAnimation, get isBusy() { return !!drag; }, get isCropping() { return !!cropDraft; }, get selectedNode() { return active?.img || null; }, orderNodeForLayout(img) { return images.find(value=>value.img===img)?img:null; }, paintNodeForLayout(img) { const item=images.find(value=>value.img===img);if(!item)return img;let anchor=item.anchor||img;while(anchor.parentElement&&anchor.parentElement!==item.slide)anchor=anchor.parentElement;return item.frame||anchor; }, selectNode(img) { const item=images.find(value=>value.img===img); if(item) activate(item); }, registerRoot(root) { root.matches?.('img') && registerImage(root); root.querySelectorAll?.('img').forEach(registerImage); }, unregisterRoot(root) {
     if (cropDraft && root.contains(cropDraft.item.img)) cancelCrop();
@@ -715,6 +760,7 @@
   }
   function activate(item) {
     if (active !== item) { close(); item.mode = 'move'; }
+    replacementSequence++;
     delete radiusPanel.dataset.dismissed;
     window.naiTextStyleEditor?.close();
     document.activeElement?.blur?.();
@@ -727,11 +773,67 @@
     try { window.naiWorkspacePersist(key, JSON.stringify(saved)); return true; }
     catch { notifyStatus('현재 탭에서만 유지'); return false; }
   }
+  let replacementSequence = 0;
+  function startPanelEdit() { if(active&&!panelEdit)panelEdit={item:active,before:snapshot(active)}; }
+  function finishPanelEdit(cancel=false) {
+    if(!panelEdit)return;const edit=panelEdit;panelEdit=null;
+    if(cancel)restoreSaved(edit.item,edit.before);
+    else if(!sameStyle(edit.before,snapshot(edit.item))){persist();recordChange(edit.item,edit.before);}
+    refresh();
+  }
+  function changeImageOpacity(value) {
+    if(!active)return;if(!panelEdit)startPanelEdit();if(panelEdit?.item!==active)return;
+    const opacity=Number(value);if(!Number.isFinite(opacity)||opacity<0||opacity>1)return;
+    const style=getStyle(active);style.opacity=opacity;setStyle(active,style);paint(active);refresh();
+  }
+  function toggleImageFlip(axis) {
+    if(!active||!['X','Y'].includes(axis)||cropDraft||replacementBusy)return;finishPanelEdit();
+    const item=active,before=snapshot(item),style=getStyle(item),field=`flip${axis}`;
+    if(style[field])delete style[field];else style[field]=true;
+    setStyle(item,style);paint(item);refresh();persist();recordChange(item,before);
+  }
+  function resetImageStyle() {
+    if(!active||cropDraft||replacementBusy)return;finishPanelEdit();
+    const item=active,before=snapshot(item),current=getStyle(item),next={...defaultStyle(item)};
+    for(const field of ['radiusTL','radiusTR','radiusBR','radiusBL','src'])if(current[field]!==undefined)next[field]=current[field];
+    setStyle(item,next);paint(item);refresh();persist();recordChange(item,before);
+    radiusPanel.querySelector('[data-image-status]').textContent='초기화했습니다';
+  }
+  async function replaceSelectedImage(file) {
+    const item=active,img=item?.img;if(!item||!img||cropDraft||replacementBusy)return;
+    if(window.naiWorkspaceExporting||window.naiCommentBusy||window.parent?.naiWorkspaceExporting||window.parent?.naiCommentBusy)throw new Error('현재 작업이 끝난 뒤 이미지를 교체해 주세요.');
+    const sequence=++replacementSequence,documentId=document.querySelector('meta[name="nai-document-id"]')?.content||'',page=item.slide.closest('.page');
+    replacementBusy=true;window.naiEditHistory?.setBusy('image-replace',true);radiusPanel.querySelector('[data-image-status]').textContent='이미지를 확인하고 있습니다…';
+    try{
+      const prepare=window.naiElementTools?.prepareImageDataURL;if(typeof prepare!=='function')throw new Error('이미지 교체 도구를 사용할 수 없습니다.');
+      const prepared=await prepare(file);
+      if(sequence!==replacementSequence||active!==item||item.img!==img||!img.isConnected||(document.querySelector('meta[name="nai-document-id"]')?.content||'')!==documentId||(page&&!page.classList.contains('active')))throw new Error('선택한 이미지가 바뀌었습니다. 다시 선택해 주세요.');
+      if(!prepared?.dataURL||prepared.dataURL.length>440*1024||!/^data:image\/(?:png|jpeg|webp);base64,/i.test(prepared.dataURL))throw new Error('이미지 파일을 확인할 수 없습니다.');
+      const before=snapshot(item),style=getStyle(item);style.src=prepared.dataURL;delete style.imageWidth;delete style.imageX;delete style.imageY;
+      setStyle(item,style);paint(item);refresh();persist();recordChange(item,before);
+      radiusPanel.querySelector('[data-image-status]').textContent='이미지를 교체했습니다';
+    }catch(error){if(active===item)radiusPanel.querySelector('[data-image-status]').textContent=error?.message||'이미지를 교체할 수 없습니다.';}
+    finally{replacementBusy=false;window.naiEditHistory?.setBusy('image-replace',false);}
+  }
+  function handoffLateDuplicate(event, current) {
+    const { item, savedBefore, x, y } = current;
+    restoreSaved(item, savedBefore, false);
+    drag = null;
+    window.naiEditHistory?.setBusy('image-drag', false);
+    window.naiLayoutEditor?.clearSnapGuides?.();
+    window.naiLayoutEditor?.selectNodes?.([item.img]);
+    const rect=item.slide.getBoundingClientRect(),scale=scaleOf(item.slide);
+    const start={x:(x-rect.left)/scale,y:(y-rect.top)/scale};
+    const started=window.naiElementTools?.duplicateLayoutSelection?.(event,current.captureTarget||current.frame,item.slide,start,false);
+    if(!started){drag=current;window.naiEditHistory?.setBusy('image-drag',true);return false;}
+    event.preventDefault(); event.stopImmediatePropagation();
+    return true;
+  }
   document.addEventListener('pointerdown', event => {
     if (cropDraft && !event.target.closest?.('[data-tool-mode-ui]') && (!cropScene.contains(event.target) || event.target.closest('.image-crop-backdrop'))) commitCrop();
   }, true);
   document.addEventListener('nai-before-save', commitCrop);
-  document.addEventListener('nai-before-save', finishRadiusEdit);
+  document.addEventListener('nai-before-save', () => finishRadiusEdit());
   document.addEventListener('pointerdown', event => {
     const target = event.target instanceof Element ? event.target : event.target?.parentElement;
     if (event.button !== 0) return;
@@ -796,6 +898,7 @@
   });
   document.addEventListener('pointermove', event => {
     if (!drag) return;
+    if (!drag.crop && !drag.rotate && !drag.resize && event.altKey && handoffLateDuplicate(event,drag)) return;
     const { item, frame, resize, x, y, style, scale } = drag;
     let dx = (event.clientX - x) / scale;
     let dy = (event.clientY - y) / scale;

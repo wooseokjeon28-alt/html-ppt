@@ -166,8 +166,11 @@
       const slide = page?.querySelector('.slide');
       if (!slide) return;
       let x=note.rect.x, y=note.rect.y;
-      const target = note.targetIds?.map(id => document.querySelector(`[data-editor-id="${CSS.escape(id)}"]`)).find(Boolean);
-      if (note.kind === 'element' && target) { const visual=visualNode(target), sr=slide.getBoundingClientRect(), tr=visual.getBoundingClientRect(), scale=scaleOf(slide); x=(tr.left-sr.left)/scale; y=(tr.top-sr.top)/scale; }
+      const target = note.targetIds?.map(id => slide.querySelector(`[data-editor-id="${CSS.escape(id)}"]`)).find(Boolean);
+      if (note.kind === 'element' && target) {
+        const visual=visualNode(target), tr=visual.getBoundingClientRect();
+        if (tr.width > 0 && tr.height > 0) { const sr=slide.getBoundingClientRect(), scale=scaleOf(slide); x=(tr.left-sr.left)/scale; y=(tr.top-sr.top)/scale; }
+      }
       const pin = document.createElement('button');
       pin.type = 'button'; pin.className = 'nai-comment-pin'; pin.dataset.commentUi = ''; pin.dataset.lineStyleUi = '';
       pin.textContent = String(number); pin.setAttribute('aria-label', `코멘트 #${number} 미리보기: ${note.body}`);
@@ -203,5 +206,6 @@
   }
   window.addEventListener('nai-comments-render', event => renderPins(event.detail || {}));
   window.addEventListener('nai-layout-change', () => { hideHover(); renderPins(renderedNotes); });
+  window.addEventListener('nai-page-change', () => { hideHover(); renderPins(renderedNotes); });
   window.addEventListener('resize', () => { hideHover(); renderPins(renderedNotes); });
 })();

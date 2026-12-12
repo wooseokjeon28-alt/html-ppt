@@ -56,21 +56,28 @@
     const vectorRectangle = node.matches('svg[data-nai-shape="rectangle"]') && ['rect','path'].includes(child?.tagName.toLowerCase());
     const vectorShape = node.matches('svg[data-nai-shape],svg[role="img"],svg[data-editor-id]');
     const shape = node.matches('.ag-flow-icon,[data-nai-shape]') || isAddedCssBox(node);
-    const radiusShape = vectorRectangle || shape && !vectorShape && !node.matches('.ag-flow-icon');
+    const polygon = node.matches('svg[data-nai-shape="triangle"],svg[data-nai-shape="star"]') && child?.tagName.toLowerCase()==='path'
+      ? {kind:node.dataset.naiShape, path:child, original:child.getAttribute('d')} : null;
+    const radiusShape = !!polygon || vectorRectangle || shape && !vectorShape && !node.matches('.ag-flow-icon');
     const originalRadiusStyles = Object.fromEntries(Object.values(radiusNames).map(name => [name, node.style[name]]));
     const authoredRadiusSource = Object.values(radiusNames).map(name => computed[name] || '0px');
     const rectBox = vectorRectangle ? (() => { try { const box = child.getBBox(); return { x:box.x,y:box.y,width:box.width,height:box.height }; } catch { return null; } })() : null;
     const inline = computed.display === 'inline' && !icon && !node.matches('img');
     const xSide = computed.left !== 'auto' ? 'left' : computed.right !== 'auto' ? 'right' : 'left';
     const ySide = computed.top !== 'auto' ? 'top' : computed.bottom !== 'auto' ? 'bottom' : 'top';
+    const shapePaintNodes=vectorShape?[...node.querySelectorAll('path,rect,circle,ellipse,polygon,polyline,line')].map(paintNode=>({node:paintNode,original:{fill:paintNode.style.fill,stroke:paintNode.style.stroke,fillOpacity:paintNode.style.fillOpacity,strokeOpacity:paintNode.style.strokeOpacity,strokeWidth:paintNode.style.strokeWidth,strokeDasharray:paintNode.style.strokeDasharray,strokeLinecap:paintNode.style.strokeLinecap}})):[];
     const entry = {
-      node, slide, candidate, icon, shape, vectorShape, vectorRectangle, radiusShape, originalShapeChild:vectorRectangle?child:null, rectBox, svgRectanglePath:vectorRectangle&&child.tagName.toLowerCase()==='path', svgRectangleMetadata:vectorRectangle&&child.tagName.toLowerCase()==='path', id:node.dataset.editorId||`${scope}|${pathOf(node,slide)}`,
+      node, slide, candidate, icon, shape, vectorShape, vectorRectangle, polygon, radiusShape, originalShapeChild:vectorRectangle?child:null, rectBox, svgRectanglePath:vectorRectangle&&child.tagName.toLowerCase()==='path', svgRectangleMetadata:vectorRectangle&&child.tagName.toLowerCase()==='path', id:node.dataset.editorId||`${scope}|${pathOf(node,slide)}`,
       originalTranslate: node.style.translate,
       baseTranslate: computedTranslate === 'none' ? '' : computedTranslate,
       originalScale: node.style.scale,
       originalComputedScale: computed.scale,
       originalVisibility: node.style.visibility,
       originalBackgroundColor: node.style.backgroundColor, originalBorderColor: node.style.borderColor,
+      originalBorderWidth: node.style.borderWidth, originalBorderStyle: node.style.borderStyle, originalBoxSizing: node.style.boxSizing,
+      originalFillOpacity: node.style.fillOpacity, originalStrokeOpacity: node.style.strokeOpacity,
+      originalStrokeWidthStyle: node.style.strokeWidth, originalStrokeDasharray: node.style.strokeDasharray, originalStrokeLinecap: node.style.strokeLinecap,
+      shapePaintNodes,
       originalShapeFill:node.getAttribute('fill')||'#ffffff',originalShapeBorder:node.getAttribute('stroke')||'#222222',originalWidth:node.style.width,originalHeight:node.style.height,
       originalBorderRadius:node.style.borderRadius, originalRadiusStyles,
       originalPreserveAspectRatio:node.getAttribute('preserveAspectRatio'),
@@ -111,6 +118,15 @@
   });
 
   function isLine(entry) { return !!entry?.lineEntry; }
+  function lineOnlySvgContainers(slide,candidates=lineCandidates(slide)) {
+    const registered=new Set(candidates.filter(isLine).map(entry=>entry.lineEntry.source.closest('svg')).filter(Boolean));
+    const containers=new Set();
+    for(const source of registered){
+      const paintNodes=[...source.querySelectorAll('line,rect,circle,ellipse,path,polygon,polyline,text,use,image,foreignObject')].filter(node=>!node.closest('defs,title,desc,metadata'));
+      if(paintNodes.length&&paintNodes.every(node=>node.tagName.toLowerCase()==='line'))containers.add(source);
+    }
+    return containers;
+  }
   function lineWrapper(lineEntry) {
     let wrapper=lineWrappers.get(lineEntry.id);
     if(!wrapper){wrapper={id:`line:${lineEntry.id}`,node:lineEntry.source,slide:lineEntry.slide,candidate:true,lineEntry};lineWrappers.set(lineEntry.id,wrapper);}
@@ -314,6 +330,12 @@
     const rgb = value.match(/[\d.]+/g)?.slice(0, 3) || [0, 0, 0];
     return '#' + rgb.map(part => Math.round(Number(part)).toString(16).padStart(2, '0')).join('');
   }
+  function colorInput(value, fallback) {
+    if(typeof value==='string'&&/^rgba?\(/i.test(value)&&!/^rgba\([^)]*,\s*0(?:\.0+)?\s*\)$/i.test(value))value=colorHex(value);
+    const short = /^#([\da-f])([\da-f])([\da-f])$/i.exec(String(value || ''));
+    const normalized = short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : value;
+    return /^#[\da-f]{6}$/i.test(normalized || '') ? normalized : fallback;
+  }
   function closest(target, selector) {
     const element = target instanceof Element ? target : target?.parentElement;
     return element?.closest(selector) || null;
@@ -424,9 +446,9 @@
   function fireLayoutChange() { window.dispatchEvent(new Event('nai-layout-change')); }
 
   const bar = document.createElement('div');
-  bar.className = 'layout-style-bar layout-style-panel';
+  bar.className = 'layout-style-bar layout-style-panel shape-style-panel';
   bar.setAttribute('aria-label', '배치 편집');
-  bar.innerHTML = `<header data-panel-grip><strong>도형</strong></header><span hidden data-layout-label aria-live="polite"></span><button type="button" data-layout-group aria-pressed="false">그룹 선택</button><button type="button" data-layout-snap aria-pressed="true" title="가장자리와 중심에 맞춰 자동 정렬">스냅</button><label data-layout-fill hidden>채우기<input type="color"></label><label data-layout-border hidden>테두리<input type="color"></label><section class="layout-radius" data-layout-radius hidden><div class="layout-radius-shared"><label>모서리 반경 (px)<input type="number" min="0" max="3000" step="1" data-shape-radius-shared aria-label="모든 모서리 반경 (px)" placeholder="—"></label><button type="button" data-shape-radius-toggle aria-label="개별 모서리 반경 편집" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 7V5a3 3 0 0 1 3-3h2m2 0h2a3 3 0 0 1 3 3v2m0 2v2a3 3 0 0 1-3 3h-2m-2 0H5a3 3 0 0 1-3-3v-2"/></svg></button></div><div class="layout-radius-corners" data-shape-radius-grid hidden><label>왼쪽 위 (px)<input type="number" min="0" max="3000" step="1" data-shape-radius="TL" aria-label="왼쪽 위 반경 (px)"></label><label>오른쪽 위 (px)<input type="number" min="0" max="3000" step="1" data-shape-radius="TR" aria-label="오른쪽 위 반경 (px)"></label><label>왼쪽 아래 (px)<input type="number" min="0" max="3000" step="1" data-shape-radius="BL" aria-label="왼쪽 아래 반경 (px)"></label><label>오른쪽 아래 (px)<input type="number" min="0" max="3000" step="1" data-shape-radius="BR" aria-label="오른쪽 아래 반경 (px)"></label></div></section><button type="button" data-layout-delete hidden>도형 삭제</button>`;
+  bar.innerHTML = `<header data-panel-grip><strong data-panel-title>도형</strong><button type="button" data-shape-close aria-label="닫기">×</button></header><span hidden data-layout-label aria-live="polite"></span><button type="button" data-layout-group aria-pressed="false">그룹 선택</button><button type="button" data-layout-snap aria-pressed="true" title="가장자리와 중심에 맞춰 자동 정렬">스냅</button><section class="layout-alignment-controls" data-alignment-controls hidden role="group" aria-label="정렬"><button type="button" data-align-action="left" aria-label="왼쪽 맞춤" title="왼쪽 맞춤"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3v18M8 6h11M8 12h8M8 18h11"/></svg></button><button type="button" data-align-action="center" aria-label="가로 가운데 맞춤" title="가로 가운데 맞춤"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M5 6h14M7 12h10M5 18h14"/></svg></button><button type="button" data-align-action="right" aria-label="오른쪽 맞춤" title="오른쪽 맞춤"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 3v18M5 6h11M8 12h8M5 18h11"/></svg></button><span aria-hidden="true"></span><button type="button" data-align-action="distribute-horizontal" aria-label="가로 간격 분배" title="가로 간격 분배"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5v14M9 8v8M15 8v8M20 5v14M6 12h2m8 0h2"/></svg></button><button type="button" data-align-action="top" aria-label="위쪽 맞춤" title="위쪽 맞춤"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M6 8v11M12 8v8M18 8v11"/></svg></button><button type="button" data-align-action="middle" aria-label="세로 가운데 맞춤" title="세로 가운데 맞춤"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h18M6 5v14M12 7v10M18 5v14"/></svg></button><button type="button" data-align-action="bottom" aria-label="아래쪽 맞춤" title="아래쪽 맞춤"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 19h18M6 5v11M12 8v8M18 5v11"/></svg></button><span aria-hidden="true"></span><button type="button" data-align-action="distribute-vertical" aria-label="세로 간격 분배" title="세로 간격 분배"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14M8 9h8M8 15h8M5 20h14M12 6v2m0 8v2"/></svg></button></section><section class="shape-style-controls" data-shape-controls hidden aria-label="도형 스타일"><div class="shape-style-row shape-style-paint-row"><label data-layout-fill hidden>채우기<input type="color"></label><button type="button" data-shape-fill-none aria-pressed="false">없음</button><span class="shape-style-opacity"><input type="range" min="0" max="1" step="0.01" data-shape-fill-opacity aria-label="채우기 불투명도"><output data-shape-fill-opacity-value></output></span></div><div class="shape-style-row shape-style-paint-row"><label data-layout-border hidden>테두리<input type="color"></label><button type="button" data-shape-stroke-none aria-pressed="false">없음</button><span class="shape-style-opacity"><input type="range" min="0" max="1" step="0.01" data-shape-stroke-opacity aria-label="테두리 불투명도"><output data-shape-stroke-opacity-value></output></span></div><div class="shape-style-row shape-style-stroke-row"><label>두께<input type="number" min="0" max="300" step="0.5" data-shape-stroke-width aria-label="선 두께 (px)" placeholder="—"><span aria-hidden="true">px</span></label><div class="shape-style-dashes" role="group" aria-label="선 모양"><span aria-hidden="true">선</span><button type="button" data-shape-stroke-style="solid" aria-pressed="true" title="실선" aria-label="실선"><svg viewBox="0 0 36 10" aria-hidden="true"><path d="M3 5H33"/></svg></button><button type="button" data-shape-stroke-style="dashed" aria-pressed="false" title="파선" aria-label="파선"><svg viewBox="0 0 36 10" aria-hidden="true"><path d="M3 5H33" stroke-dasharray="7 5"/></svg></button><button type="button" data-shape-stroke-style="dotted" aria-pressed="false" title="점선" aria-label="점선"><svg viewBox="0 0 36 10" aria-hidden="true"><path d="M3 5H33" stroke-linecap="round" stroke-dasharray="0.1 5.9"/></svg></button></div></div></section><section class="layout-radius" data-layout-radius hidden><div class="layout-radius-shared"><label>모서리 반경<input type="number" min="0" max="3000" step="1" data-shape-radius-shared aria-label="모든 모서리 반경 (px)" placeholder="—"></label><button type="button" data-shape-radius-toggle aria-label="개별 모서리 반경 편집" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2 7V5a3 3 0 0 1 3-3h2m2 0h2a3 3 0 0 1 3 3v2m0 2v2a3 3 0 0 1-3 3h-2m-2 0H5a3 3 0 0 1-3-3v-2"/></svg></button></div><div class="layout-radius-corners" data-shape-radius-grid hidden><label title="왼쪽 위 모서리"><svg aria-hidden="true" viewBox="0 0 16 16"><path class="corner-icon-frame" d="M13 3H7a4 4 0 0 0-4 4v6"/><path class="corner-icon-bend" d="M13 3H7a4 4 0 0 0-4 4"/></svg><input type="number" min="0" max="3000" step="1" data-shape-radius="TL" aria-label="왼쪽 위 반경 (px)"></label><label title="오른쪽 위 모서리"><svg aria-hidden="true" viewBox="0 0 16 16"><path class="corner-icon-frame" d="M3 3h6a4 4 0 0 1 4 4v6"/><path class="corner-icon-bend" d="M3 3h6a4 4 0 0 1 4 4"/></svg><input type="number" min="0" max="3000" step="1" data-shape-radius="TR" aria-label="오른쪽 위 반경 (px)"></label><label title="왼쪽 아래 모서리"><svg aria-hidden="true" viewBox="0 0 16 16"><path class="corner-icon-frame" d="M13 13H7a4 4 0 0 1-4-4V3"/><path class="corner-icon-bend" d="M13 13H7a4 4 0 0 1-4-4"/></svg><input type="number" min="0" max="3000" step="1" data-shape-radius="BL" aria-label="왼쪽 아래 반경 (px)"></label><label title="오른쪽 아래 모서리"><svg aria-hidden="true" viewBox="0 0 16 16"><path class="corner-icon-frame" d="M3 13h6a4 4 0 0 0 4-4V3"/><path class="corner-icon-bend" d="M3 13h6a4 4 0 0 0 4-4"/></svg><input type="number" min="0" max="3000" step="1" data-shape-radius="BR" aria-label="오른쪽 아래 반경 (px)"></label></div></section><button type="button" data-shape-reset aria-label="도형 스타일 초기화" title="초기화">↺ 초기화</button>`;
   const modernWorkspace = document.body.classList.contains('editor-view');
   bar.hidden = modernWorkspace;
   const selectionOptions = document.querySelector('#selection-options-content');
@@ -436,10 +458,15 @@
   const label = bar.querySelector('[data-layout-label]');
   const groupButton = bar.querySelector('[data-layout-group]');
   const snapButton = bar.querySelector('[data-layout-snap]');
+  const closeButton = bar.querySelector('[data-shape-close]');
   const fillField = bar.querySelector('[data-layout-fill] input');
   const borderField = bar.querySelector('[data-layout-border] input');
-  const deleteShapeButton = bar.querySelector('[data-layout-delete]');
+  const panelTitle = bar.querySelector('[data-panel-title]');
+  const alignmentControls = bar.querySelector('[data-alignment-controls]');
+  const alignmentButtons = [...alignmentControls.querySelectorAll('[data-align-action]')];
   let pendingShapeColor = null;
+  const shapeControls = bar.querySelector('[data-shape-controls]');
+  let pendingShapeStyle = null;
   const radiusPanel = bar.querySelector('[data-layout-radius]'), sharedRadius = bar.querySelector('[data-shape-radius-shared]'), radiusToggle = bar.querySelector('[data-shape-radius-toggle]');
   let pendingShapeRadius = null;
   const styleTag = document.createElement('style');
@@ -460,8 +487,9 @@
       html[data-layout-editor] [contenteditable], html[data-layout-editor] [contenteditable] * { user-select: text !important; -webkit-user-select: text !important; }
       .layout-style-box, .layout-style-marquee { position: fixed; z-index: 188; pointer-events: none; }
       .layout-style-box { border: 1px solid #ef685a; }
-      .layout-selection-union { display:none!important; }
+      .layout-selection-union { position: fixed; inset: 0; z-index: 188; pointer-events: none; }
       .layout-selection-union[hidden] { display: none; }
+      .layout-selection-union > div { position: fixed; box-sizing: border-box; outline: 1px solid #4fa4d2; outline-offset: 1px; border: 0; border-radius: 0; pointer-events: none; }
       .layout-style-box[hidden], .layout-style-marquee[hidden] { display: none; }
       .layout-style-marquee { border: 1px solid #e95546; background: #ef685a26; }
       .layout-style-edge { position: absolute; z-index: 0; pointer-events: auto; touch-action: none; }
@@ -473,6 +501,10 @@
       .layout-style-edge[data-layout-resize="e"], .layout-style-edge[data-layout-resize="w"] { top: 9px; bottom: 9px; width: 10px; }
       .layout-style-edge[data-layout-resize="e"] { right: -5px; cursor: ew-resize; }
       .layout-style-edge[data-layout-resize="w"] { left: -5px; cursor: ew-resize; }
+      .layout-style-box[data-shape-resize="true"]:not([data-compact-text="true"]) .layout-style-edge[data-layout-resize="n"] { top: -9px; }
+      .layout-style-box[data-shape-resize="true"]:not([data-compact-text="true"]) .layout-style-edge[data-layout-resize="s"] { bottom: -9px; }
+      .layout-style-box[data-shape-resize="true"]:not([data-compact-text="true"]) .layout-style-edge[data-layout-resize="e"] { right: -9px; }
+      .layout-style-box[data-shape-resize="true"]:not([data-compact-text="true"]) .layout-style-edge[data-layout-resize="w"] { left: -9px; }
       .layout-style-box:not([data-resize-sides="true"]) .layout-style-edge { display: none; }
       .layout-style-handle { position: absolute; z-index: 1; width: 10px; height: 10px; border: 1px solid #b93227; border-radius: 2px; background: white; pointer-events: auto; touch-action: none; }
       .layout-style-handle[data-layout-resize="nw"] { left: -6px; top: -6px; cursor: nwse-resize; }
@@ -493,6 +525,7 @@
   unionBox.className = 'layout-selection-union';
   unionBox.hidden = true;
   document.body.append(unionBox);
+  const multiSelectionBoxes = new Map();
   const marquee = document.createElement('div');
   marquee.className = 'layout-style-marquee';
   marquee.hidden = true;
@@ -526,13 +559,35 @@
       const isText = entry.node.matches('[data-text-style-id]');
       const textEdgeOffset = isText ? compactTextResizeEdgeOffset(rect.height) : null;
       box.dataset.resizeSides = String(!!(entry.shape || entry.vectorShape || isText));
+      box.dataset.shapeResize = String(!!(entry.shape || entry.vectorShape));
       box.dataset.compactText = String(textEdgeOffset !== null);
       if (textEdgeOffset !== null) box.style.setProperty('--compact-text-edge-offset', `${textEdgeOffset}px`);
       else box.style.removeProperty('--compact-text-edge-offset');
       box.hidden = !rect.width || !rect.height;
       Object.assign(box.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
     } else box.hidden = true;
-    unionBox.hidden = true;
+    const fallbackImage = selected.length === 1 && selected[0].node.matches('img[data-image-style-id]') && !selected[0].node.classList.contains('image-style-active');
+    const framedEntries = selected.length > 1 ? selected.filter(entry => !isLine(entry)) : fallbackImage ? [selected[0]] : [];
+    const currentEntries = new Set(framedEntries);
+    for (const [entry, frame] of multiSelectionBoxes) {
+      if (!currentEntries.has(entry)) {
+        frame.remove();
+        multiSelectionBoxes.delete(entry);
+      }
+    }
+    framedEntries.forEach(entry => {
+      let frame = multiSelectionBoxes.get(entry);
+      if (!frame) {
+        frame = document.createElement('div');
+        frame.setAttribute('aria-hidden', 'true');
+        unionBox.append(frame);
+        multiSelectionBoxes.set(entry, frame);
+      }
+      const rect = visualRect(entry);
+      frame.hidden = !rect.width || !rect.height;
+      Object.assign(frame.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+    });
+    unionBox.hidden = !framedEntries.length;
   }
   const radiusCorners = ['TL','TR','BR','BL'];
   function effectiveShapeRadii(entry) {
@@ -547,6 +602,8 @@
     const entry = selected.length === 1 && selected[0].radiusShape ? selected[0] : null;
     radiusPanel.hidden = !entry;
     if (!entry) return;
+    radiusToggle.hidden = !!entry.polygon;
+    radiusPanel.querySelector('.layout-radius-corners').hidden = !!entry.polygon || radiusToggle.getAttribute('aria-pressed')!=='true';
     const values = effectiveShapeRadii(entry), numbers = values.map(shapeRadiusNumber);
     if (document.activeElement !== sharedRadius) sharedRadius.value = numbers.every(value => value !== null && value === numbers[0]) ? String(numbers[0]) : '';
     for (const input of radiusPanel.querySelectorAll('[data-shape-radius]')) {
@@ -558,20 +615,92 @@
       }
     }
   }
+  function refreshShapeControls(entries) {
+    const values = field => entries.map(entry => clean(saved[entry.id])?.[field]);
+    const mixed = list => list.some(value => value !== list[0]);
+    const fillNone = values('shapeFillNone'), strokeNone = values('shapeStrokeNone');
+    const setPressed = (selector, list, active) => { const button=shapeControls.querySelector(selector);button.setAttribute('aria-pressed', mixed(list)?'mixed':String(active(list[0]))); };
+    setPressed('[data-shape-fill-none]', fillNone, value => value === true);
+    setPressed('[data-shape-stroke-none]', strokeNone, value => value === true);
+    for (const [field, selector, outputSelector] of [
+      ['shapeFillOpacity','[data-shape-fill-opacity]','[data-shape-fill-opacity-value]'],
+      ['shapeStrokeOpacity','[data-shape-stroke-opacity]','[data-shape-stroke-opacity-value]']
+    ]) {
+      const disabled = field === 'shapeFillOpacity' ? fillNone : strokeNone;
+      const list=values(field).map((value,index)=>disabled[index]?0:(value??1)), input=shapeControls.querySelector(selector), output=shapeControls.querySelector(outputSelector), isMixed=mixed(list);
+      input.dataset.mixed=String(isMixed);input.value=String(list[0]??1);output.textContent=isMixed?'혼합':`${Math.round(list[0]*100)}%`;
+    }
+    const widths=entries.map(entry=>{const override=clean(saved[entry.id])?.shapeStrokeWidth;if(override!==undefined)return override;const target=entry.vectorShape?(entry.node.querySelector('path,rect,circle,ellipse,polygon,polyline,line')||entry.node):entry.node,computed=getComputedStyle(target),amount=parseFloat(entry.vectorShape?computed.strokeWidth:computed.borderTopWidth);return Number.isFinite(amount)?amount:undefined;}), widthInput=shapeControls.querySelector('[data-shape-stroke-width]');
+    widthInput.dataset.mixed=String(mixed(widths));if(document.activeElement!==widthInput)widthInput.value=mixed(widths)?'':widths[0]===undefined?'':String(widths[0]);
+    const styles=values('shapeStrokeStyle').map(value=>value||'solid');
+    for(const button of shapeControls.querySelectorAll('[data-shape-stroke-style]'))button.setAttribute('aria-pressed',mixed(styles)?'mixed':String(styles[0]===button.dataset.shapeStrokeStyle));
+  }
+  function beginShapeStyleEdit() {
+    if(pendingShapeStyle)return;
+    const entries=selected.filter(entry=>entry.shape);if(!entries.length)return;
+    pendingShapeStyle={changes:entries.map(entry=>({entry,before:snapshotEntry(entry)}))};
+  }
+  function previewShapeStyle(field,value,remove=false) {
+    if(!pendingShapeStyle)beginShapeStyleEdit();if(!pendingShapeStyle)return;
+    for (const {entry} of pendingShapeStyle.changes) {
+      const style = {...(styleOf(entry)||{})};
+      if (remove) delete style[field];
+      else style[field] = value;
+      if (field === 'shapeFillOpacity') delete style.shapeFillNone;
+      if (field === 'shapeStrokeOpacity') delete style.shapeStrokeNone;
+      style.shapeDeleted = false;
+      saved[entry.id] = clean(style);
+      paint(entry,styleOf(entry));
+    }
+    persist();refreshShapeControls(selected.filter(entry=>entry.shape));
+  }
+  function finishShapeStyle() {
+    const pending=pendingShapeStyle;if(!pending)return;pendingShapeStyle=null;
+    const changes=pending.changes.filter(({entry,before})=>JSON.stringify(before||{})!==JSON.stringify(snapshotEntry(entry)||{}));
+    if(changes.length){persistEntries(changes);fireLayoutChange();recordUndo(changes);}
+    refresh();
+  }
   function refresh() {
     if (!selected.length) label.textContent = groupPick ? '그룹 영역을 클릭하세요' : '항목을 드래그해 이동';
     else if (selected.length > 1) label.textContent = `${selected.length}개 선택됨`;
     else label.textContent = selected[0].shape ? '원형 배경 · 이동 / 모서리 크기 조절' : selected[0].icon ? '아이콘 · 이동 / 모서리 크기 조절' : selected[0].node.matches('[data-text-style-id]') ? '텍스트 이동 / 상자 크기 조절' : selected[0].node.tagName.toLowerCase() === 'img' ? '사진 이동' : '텍스트·그룹 이동';
-    bar.querySelector('[data-layout-fill]').hidden = !(selected.length === 1 && selected[0].shape);
-    bar.querySelector('[data-layout-border]').hidden = !(selected.length === 1 && selected[0].shape);
-    deleteShapeButton.hidden = !(selected.length === 1 && selected[0].shape);
+    const shapeSelection = selected.length > 0 && selected.every(entry => entry.shape);
+    const alignmentSelection = selected.length >= 2;
+    const singleShape = selected.length === 1 && selected[0].shape;
+    panelTitle.textContent = alignmentSelection ? '정렬' : '도형';
+    alignmentControls.hidden = !alignmentSelection;
+    groupButton.hidden = alignmentSelection;
+    snapButton.hidden = alignmentSelection;
+    bar.querySelector('[data-shape-reset]').hidden = !shapeSelection;
+    const alignmentAvailability = alignmentSelection ? window.naiLayoutEditor?.alignmentAvailability?.() : null;
+    alignmentButtons.forEach(button => {
+      const action = alignmentAvailability?.actions?.[button.dataset.alignAction];
+      button.disabled = !!action?.disabled;
+      button.title = action?.reason || button.getAttribute('aria-label');
+    });
+    bar.querySelector('[data-layout-fill]').hidden = !shapeSelection;
+    bar.querySelector('[data-layout-border]').hidden = !shapeSelection;
+    fillField.hidden = !singleShape;
+    borderField.hidden = !singleShape;
+    shapeControls.hidden = !shapeSelection;
+    refreshShapeControls(shapeSelection ? selected : []);
     if (selected.length === 1 && selected[0].shape) {
       const style = styleOf(selected[0]);
-      fillField.value = style.shapeFill || (selected[0].vectorShape?selected[0].originalShapeFill:colorHex(selected[0].defaultShapeFill));
-      borderField.value = style.shapeBorder || (selected[0].vectorShape?selected[0].originalShapeBorder:colorHex(selected[0].defaultShapeBorder));
+      const computed=getComputedStyle(selected[0].node);
+      fillField.value = style.shapeFill || (selected[0].vectorShape?colorInput(selected[0].originalShapeFill,colorInput(computed.fill,colorHex(selected[0].defaultShapeFill))):colorHex(selected[0].defaultShapeFill));
+      borderField.value = style.shapeBorder || (selected[0].vectorShape?colorInput(selected[0].originalShapeBorder,colorInput(computed.stroke,colorHex(selected[0].defaultShapeBorder))):colorHex(selected[0].defaultShapeBorder));
     }
     refreshShapeRadius();
-    if(modernWorkspace){bar.hidden=!(selected.length===1&&selected[0].shape);if(!bar.hidden)window.naiFloatingPanels?.place(bar,selected[0].node);}
+    if(modernWorkspace){
+      bar.hidden=!(shapeSelection||alignmentSelection);
+      if(!bar.hidden){
+        if(alignmentSelection){
+          const bounds=selected.map(visualRect).filter(rect=>rect&&[rect.left,rect.right,rect.top,rect.bottom].every(Number.isFinite));
+          const anchor=bounds.length?{left:Math.min(...bounds.map(rect=>rect.left)),right:Math.max(...bounds.map(rect=>rect.right)),top:Math.min(...bounds.map(rect=>rect.top)),bottom:Math.max(...bounds.map(rect=>rect.bottom))}:visualRect(selected[0]);
+          window.naiFloatingPanels?.place(bar,anchor);
+        }else window.naiFloatingPanels?.place(bar,selected[0].node);
+      }
+    }
     updateBox();
   }
   function paintGapGuides(gapX, gapY, slideRect, scale) {
@@ -593,16 +722,19 @@
   }
   function setSelection(next) {
     const previousSelection = selected;
-    selected.filter(entry=>!isLine(entry)).forEach(entry => { entry.node.classList.remove('layout-style-active','layout-style-frame-active'); visualNode(entry).classList.remove('layout-style-active','layout-style-frame-active'); });
+    if(pendingShapeStyle&&(!Array.isArray(next)||next.length!==selected.length||next.some((entry,index)=>entry!==selected[index])))finishShapeStyle();
+    if (pendingShapeRadius && !next.includes(pendingShapeRadius.entry)) finishShapeRadius();
+    selected.filter(entry=>!isLine(entry)).forEach(entry => { entry.node.classList.remove('layout-style-active','layout-style-frame-active','layout-style-multi-frame-active'); visualNode(entry).classList.remove('layout-style-active','layout-style-frame-active','layout-style-multi-frame-active'); });
     const unique = [...new Set(next)];
     selected = unique.filter(entry => isLine(entry)
       ? !unique.some(parent=>!isLine(parent)&&parent.slide===entry.slide&&parent.node.contains(entry.node))
       : !unique.some(parent => !isLine(parent)&&parent !== entry && parent.node.contains(entry.node)));
     if (previousSelection.length !== selected.length || previousSelection.some((entry, index) => selected[index] !== entry)) window.naiEditHistory?.breakCoalescing?.();
-    const frameOwner = selected.length === 1 && (selected[0].icon || selected[0].shape || selected[0].svgComponent) ? selected[0] : null;
+    const frameOwner = selected.length === 1 && (selected[0].icon || selected[0].shape || selected[0].svgComponent || selected[0].node.matches('[data-text-style-id]')) ? selected[0] : null;
     selected.filter(entry=>!isLine(entry)).forEach(entry => {
       entry.node.classList.add('layout-style-active'); visualNode(entry).classList.add('layout-style-active');
       if (entry === frameOwner) { entry.node.classList.add('layout-style-frame-active'); visualNode(entry).classList.add('layout-style-frame-active'); }
+      if (selected.length > 1 || (selected.length === 1 && entry.node.matches('img[data-image-style-id]') && !entry.node.classList.contains('image-style-active'))) { entry.node.classList.add('layout-style-multi-frame-active'); visualNode(entry).classList.add('layout-style-multi-frame-active'); }
     });
     window.naiLineEditor?.selectForLayout?.(selected.filter(isLine).map(entry=>entry.lineEntry));
     refresh();
@@ -676,13 +808,20 @@
     entryForTarget(target,event) { return entryFromTarget(target,event); },
     toggleLineSelection(line) { const wrapper=lineWrapper(line);setSelection(selected.includes(wrapper)?selected.filter(item=>item!==wrapper):[...selected,wrapper]); },
     addLineSelection(line) { if(!line||line.slide!==activeSlide()||!line.slide.closest('.page')?.classList.contains('active'))return false;const wrapper=lineWrapper(line);if(!selected.includes(wrapper))setSelection([...selected,wrapper]);return true; },
-    selectNodes(nodes) { setSelection(nodes.map(node => byNode.get(node)).filter(Boolean)); },
+    selectNodes(nodes) { setSelection(nodes.map(node => selectionEntryForNode(node)).filter(Boolean)); },
     selectRootIds(ids) { setSelection(ids.map(id => {
       const root = document.querySelector(`[data-added-element-id="${CSS.escape(id)}"]`);
-      return root && (byNode.get(root) || [...root.querySelectorAll('[data-layout-style-id]')].map(node => byNode.get(node)).find(Boolean));
+      return root && (selectionEntryForNode(root) || [...root.querySelectorAll('[data-layout-style-id]')].map(node => selectionEntryForNode(node)).find(Boolean));
     }).filter(Boolean)); },
     close() { if (drag) finish({ pointerId:drag.pointerId }, true); setSelection([]); }
   };
+  function selectionEntryForNode(node) {
+    if (!node) return null;
+    const slide = node.closest?.('.slide');
+    const lines = slide ? lineCandidates(slide) : [];
+    const line = lines.find(entry => entry.lineEntry.source === node || window.naiLineEditor?.orderNodeForLayout?.(entry.lineEntry) === node);
+    return line || byNode.get(node) || null;
+  }
   document.addEventListener('nai-element-lifecycle', event => {
     const { type, node } = event.detail || {};
     if (!node) return;
@@ -706,8 +845,10 @@
   function updateShapeColor(field, value) {
     const entry = selected.length === 1 && selected[0].shape ? selected[0] : null;
     if (!entry) return;
-    saved[entry.id] = clean({ ...styleOf(entry), [field]: value, shapeDeleted: false });
+    const noneField=field==='shapeFill'?'shapeFillNone':'shapeStrokeNone';
+    saved[entry.id] = clean({ ...styleOf(entry), [field]: value, [noneField]:false, shapeDeleted: false });
     paint(entry, styleOf(entry)); persist();
+    refreshShapeControls(selected.filter(item=>item.shape));
   }
   function deleteEntries(entries) {
     if(!entries.length)return;
@@ -741,32 +882,96 @@
       pendingShapeColor = null;
     });
   });
-  function commitShapeRadius(input) {
-    const change = pendingShapeRadius;
-    const entry = change?.entry || (selected.length === 1 && selected[0].radiusShape ? selected[0] : null);
-    const number = input.valueAsNumber;
-    if (entry && input.value !== '' && Number.isFinite(number) && number >= 0 && number <= 3000) {
-      const style = styleOf(entry), value = `${Math.round(number * 100) / 100}px`;
-      const corners = input.matches('[data-shape-radius-shared]') ? radiusCorners : [input.dataset.shapeRadius];
-      corners.forEach(corner => { style[`shapeRadius${corner}`] = value; });
-      style.shapeDeleted = false;
-      saved[entry.id] = clean(style);
-      paint(entry, styleOf(entry)); persist();
-      if (change) recordUndo([change]);
+  closeButton.addEventListener('click', () => { finishShapeStyle(); setSelection([]); });
+  alignmentControls.addEventListener('click', event => {
+    const button=event.target.closest('[data-align-action]');
+    if(!button||button.disabled)return;
+    try{window.naiLayoutEditor?.alignSelection?.(button.dataset.alignAction);}catch(error){window.naiToolModeStatus?.announce?.(error?.message||'정렬할 수 없습니다.');}
+  });
+  shapeControls.addEventListener('focusin', event => { if(event.target.matches('input'))beginShapeStyleEdit(); });
+  shapeControls.addEventListener('input', event => {
+    const input=event.target;
+    if(input.matches('[data-shape-fill-opacity]'))previewShapeStyle('shapeFillOpacity',Number(input.value));
+    else if(input.matches('[data-shape-stroke-opacity]'))previewShapeStyle('shapeStrokeOpacity',Number(input.value));
+    else if(input.matches('[data-shape-stroke-width]')){
+      if(input.value==='')previewShapeStyle('shapeStrokeWidth',undefined,true);
+      else if(Number.isFinite(input.valueAsNumber)&&input.valueAsNumber>=0&&input.valueAsNumber<=300)previewShapeStyle('shapeStrokeWidth',input.valueAsNumber);
     }
-    pendingShapeRadius = null; refreshShapeRadius();
+  });
+  // Clicking the thumb at the first object's value fires no input event.
+  shapeControls.addEventListener('click', event => {
+    const input = event.target;
+    if (input.dataset.mixed !== 'true' || !input.matches('[data-shape-fill-opacity],[data-shape-stroke-opacity]')) return;
+    previewShapeStyle(input.matches('[data-shape-fill-opacity]')?'shapeFillOpacity':'shapeStrokeOpacity',Number(input.value));
+    finishShapeStyle();
+  });
+  shapeControls.addEventListener('change', event => { if(event.target.matches('input'))finishShapeStyle(); });
+  shapeControls.addEventListener('focusout', event => { if(event.target.matches('input'))finishShapeStyle(); });
+  shapeControls.addEventListener('click', event => {
+    const button=event.target.closest('button');if(!button)return;
+    if(button.matches('[data-shape-fill-none]')){beginShapeStyleEdit();const none=button.getAttribute('aria-pressed')!=='true';previewShapeStyle('shapeFillNone',none);finishShapeStyle();}
+    else if(button.matches('[data-shape-stroke-none]')){beginShapeStyleEdit();const none=button.getAttribute('aria-pressed')!=='true';previewShapeStyle('shapeStrokeNone',none);finishShapeStyle();}
+    else if(button.matches('[data-shape-stroke-style]')){beginShapeStyleEdit();previewShapeStyle('shapeStrokeStyle',button.dataset.shapeStrokeStyle);finishShapeStyle();}
+
+  });
+  bar.querySelector('[data-shape-reset]').addEventListener('click', () => {
+    beginShapeStyleEdit();if(!pendingShapeStyle)return;
+    for(const {entry} of pendingShapeStyle.changes){const style={...(styleOf(entry)||{})};for(const field of ['shapeFill','shapeBorder','shapeFillNone','shapeStrokeNone','shapeFillOpacity','shapeStrokeOpacity','shapeStrokeWidth','shapeStrokeStyle','shapeDeleted',...radiusCorners.map(corner=>`shapeRadius${corner}`)])delete style[field];saved[entry.id]=clean(style);paint(entry,styleOf(entry));}
+    persist();finishShapeStyle();
+  });
+  function previewShapeRadius(input) {
+    if (!pendingShapeRadius && selected.length === 1 && selected[0].radiusShape) pendingShapeRadius = { entry:selected[0], before:snapshotEntry(selected[0]) };
+    if (!pendingShapeRadius || selected.length !== 1 || selected[0] !== pendingShapeRadius.entry) return;
+    const { entry } = pendingShapeRadius, number = input.valueAsNumber;
+    if (input.value === '' || !Number.isFinite(number) || number < 0 || number > 3000) { pendingShapeRadius.invalid = true; return; }
+    pendingShapeRadius.invalid = false;
+    const style = styleOf(entry), value = `${Math.round(number * 100) / 100}px`;
+    const corners = input.matches('[data-shape-radius-shared]') ? radiusCorners : [input.dataset.shapeRadius];
+    corners.forEach(corner => { style[`shapeRadius${corner}`] = value; });
+    style.shapeDeleted = false;
+    saved[entry.id] = clean(style);
+    paint(entry, styleOf(entry));
+    refreshShapeRadius();
+  }
+  function finishShapeRadius(cancel = false) {
+    const change = pendingShapeRadius;
+    if (!change) return;
+    pendingShapeRadius = null;
+    if (cancel || change.invalid) {
+      assignEntryStyle(change.entry, change.before);
+      persist();
+      const input = document.activeElement;
+      if (cancel && radiusPanel.contains(input)) {
+        const values = effectiveShapeRadii(change.entry);
+        if (input.matches('[data-shape-radius-shared]')) {
+          const numbers = values.map(shapeRadiusNumber);
+          input.value = numbers.every(value => value !== null && value === numbers[0]) ? String(numbers[0]) : '';
+        } else if (input.matches('[data-shape-radius]')) {
+          const value = shapeRadiusNumber(values[radiusCorners.indexOf(input.dataset.shapeRadius)]);
+          input.value = value === null ? '' : String(value);
+        }
+      }
+    } else if (JSON.stringify(change.before || {}) !== JSON.stringify(snapshotEntry(change.entry) || {})) {
+      persist();
+      recordUndo([change]);
+    }
+    refreshShapeRadius();
   }
   radiusPanel.addEventListener('focusin', event => {
     if (event.target.matches('input') && !pendingShapeRadius && selected.length === 1) pendingShapeRadius = { entry:selected[0], before:snapshotEntry(selected[0]) };
   });
-  radiusPanel.addEventListener('focusout', event => { if (event.target.matches('input') && pendingShapeRadius) commitShapeRadius(event.target); });
+  radiusPanel.addEventListener('input', event => { if (event.target.matches('input')) previewShapeRadius(event.target); });
+  radiusPanel.addEventListener('focusout', event => { if (event.target.matches('input') && pendingShapeRadius) finishShapeRadius(); });
+  radiusPanel.addEventListener('keydown', event => {
+    if (!event.target.matches('input')) return;
+    if (event.key === 'Enter') { event.preventDefault(); finishShapeRadius(); }
+    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishShapeRadius(true); }
+  });
+  document.addEventListener('nai-before-save', () => finishShapeRadius());
+  document.addEventListener('nai-before-save', () => finishShapeStyle());
   radiusToggle.addEventListener('click', event => {
     const grid = bar.querySelector('[data-shape-radius-grid]'), expanded = grid.hidden;
     grid.hidden = !expanded; event.currentTarget.setAttribute('aria-pressed', String(expanded)); refreshShapeRadius();
-  });
-  deleteShapeButton.addEventListener('click', () => {
-    if (selected.length !== 1 || !selected[0].shape) return;
-    deleteEntries([...selected]);
   });
   document.addEventListener('pointerdown', event => {
     const hitTarget = event.target === document.documentElement || event.target === document.body ? document.elementFromPoint(event.clientX, event.clientY) : event.target;
@@ -777,8 +982,11 @@
     const clickedText = closest(hitTarget, '[data-text-style-id]');
     if (clickedText && event.detail > 1 && !event.shiftKey && !resize && !groupPick) return;
     let entry = resize && selected.length === 1 ? selected[0] : entryFromTarget(hitTarget, event);
+    const lineOnlyBlank = !resize && entry && !isLine(entry) && lineOnlySvgContainers(entry.slide).has(entry.node);
+    if(lineOnlyBlank)entry=null;
+    const collapseOnClick = entry && !event.shiftKey && !resize && selected.length > 1 && selected.includes(entry) ? entry : null;
     if (!resize && entry) entry = selected.find(item => item !== entry && item.node.contains(entry.node)) || entry;
-    if (!resize && !entry) entry = selected.find(item => item.node.contains(hitTarget)) || null;
+    if (!resize && !entry && !lineOnlyBlank) entry = selected.find(item => item.node.contains(hitTarget)) || null;
     if (entry && event.detail > 1 && !event.shiftKey && !resize && !groupPick && !entry.icon && entry.node.matches('[data-text-style-id]')) return;
     const onSlide = closest(hitTarget, '.slide');
     const canvas = closest(hitTarget, '.document-canvas');
@@ -828,7 +1036,7 @@
       return { left: (rect.left - slideRect.left) / scale, right: (rect.right - slideRect.left) / scale, top: (rect.top - slideRect.top) / scale, bottom: (rect.bottom - slideRect.top) / scale };
     }).filter(Boolean);
     const mode = entry ? resize ? 'resize' : 'move' : 'marquee';
-    drag = { pointerId: event.pointerId, target, slide, scale, mode, resize, x: event.clientX, y: event.clientY, starts, snapTargets, moved: false };
+    drag = { pointerId: event.pointerId, target, slide, scale, mode, resize, x: event.clientX, y: event.clientY, lastX:event.clientX, lastY:event.clientY, starts, snapTargets, moved: false, collapseOnClick };
     window.naiEditHistory?.setBusy('layout-drag', true);
     if (mode === 'marquee') {
       drag.keepExisting = event.shiftKey;
@@ -837,9 +1045,11 @@
     }
     target.setPointerCapture?.(event.pointerId);
   }, true);
-  document.addEventListener('pointermove', event => {
+  function moveDrag(event, allowDuplicate=true) {
     if (!drag || event.pointerId !== drag.pointerId) return;
     const current = drag;
+    if(allowDuplicate&&event.altKey&&current.mode==='move'&&current.starts.length&&handoffDuplicate(current,event,false))return;
+    current.lastX=event.clientX; current.lastY=event.clientY;
     const dx = event.clientX - current.x, dy = event.clientY - current.y;
     if (Math.abs(dx) + Math.abs(dy) > 2) current.moved = true;
     if (!current.moved) return;
@@ -854,7 +1064,8 @@
       const width = Math.abs(dx), height = Math.abs(dy);
       Object.assign(marquee.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
       const rect = { left, top, right: left + width, bottom: top + height };
-      const hits = layoutCandidates(current.slide).filter(item => item.candidate && item.slide === current.slide).filter(item => {
+      const candidates=layoutCandidates(current.slide),lineOnlySvgs=lineOnlySvgContainers(current.slide,candidates);
+      const hits = candidates.filter(item => item.candidate && item.slide === current.slide && !(lineOnlySvgs.has(item.node))).filter(item => {
         if(isLine(item))return window.naiLineEditor?.intersectsLayout?.(item.lineEntry,rect)||false;
         const r = visualRect(item),css=getComputedStyle(visualNode(item));
         return css.display!=='none'&&css.visibility!=='hidden'&&Number(css.opacity)!==0&&r.width&&r.height&&r.left<rect.right&&r.right>rect.left&&r.top<rect.bottom&&r.bottom>rect.top;
@@ -944,31 +1155,49 @@
     const yAnchors = [minY + moveY, (minY + maxY) / 2 + moveY, maxY + moveY];
     const xTargets = [0, current.slide.offsetWidth / 2, current.slide.offsetWidth, ...current.snapTargets.flatMap(rect => [rect.left, (rect.left + rect.right) / 2, rect.right])];
     const yTargets = [0, current.slide.offsetHeight / 2, current.slide.offsetHeight, ...current.snapTargets.flatMap(rect => [rect.top, (rect.top + rect.bottom) / 2, rect.bottom])];
-    const snapX = nearestSnap(xAnchors, xTargets, 6 / current.scale, snapAxisEnabled(snapEnabled, lockY));
-    const snapY = nearestSnap(yAnchors, yTargets, 6 / current.scale, snapAxisEnabled(snapEnabled, lockX));
-    const gapX = snapEnabled && !lockY ? gapSnap('x', { left: minX + moveX, right: maxX + moveX, top: minY + moveY, bottom: maxY + moveY }, current.snapTargets, 6 / current.scale) : null;
+    const snapX = Math.abs(dx)>6 ? nearestSnap(xAnchors, xTargets, 6 / current.scale, snapAxisEnabled(snapEnabled, lockY)) : null;
+    const snapY = Math.abs(dy)>6 ? nearestSnap(yAnchors, yTargets, 6 / current.scale, snapAxisEnabled(snapEnabled, lockX)) : null;
+    const gapX = snapEnabled && Math.abs(dx)>6 && !lockY ? gapSnap('x', { left: minX + moveX, right: maxX + moveX, top: minY + moveY, bottom: maxY + moveY }, current.snapTargets, 6 / current.scale) : null;
     const snapMoveX = resolveAxisSnap(moveX, minMoveX, maxMoveX, snapX, gapX);
     moveX = snapMoveX.move;
     snapXGuide.hidden = snapMoveX.guideTarget === null;
     if (!snapXGuide.hidden) Object.assign(snapXGuide.style, { left: `${slideRect.left + snapMoveX.guideTarget * current.scale}px`, top: `${slideRect.top}px`, height: `${slideRect.height}px` });
     const movingAfterX = { left: minX + moveX, right: maxX + moveX, top: minY + moveY, bottom: maxY + moveY };
-    const gapY = snapEnabled && !lockX ? gapSnap('y', movingAfterX, current.snapTargets, 6 / current.scale) : null;
+    const gapY = snapEnabled && Math.abs(dy)>6 && !lockX ? gapSnap('y', movingAfterX, current.snapTargets, 6 / current.scale) : null;
     const snapMoveY = resolveAxisSnap(moveY, minMoveY, maxMoveY, snapY, gapY);
     moveY = snapMoveY.move;
     snapYGuide.hidden = snapMoveY.guideTarget === null;
     if (!snapYGuide.hidden) Object.assign(snapYGuide.style, { left: `${slideRect.left}px`, top: `${slideRect.top + snapMoveY.guideTarget * current.scale}px`, width: `${slideRect.width}px` });
     const finalMoving = { left: minX + moveX, right: maxX + moveX, top: minY + moveY, bottom: maxY + moveY };
-    const exactGapX = snapEnabled && !lockY ? gapSnap('x', finalMoving, current.snapTargets, .001) : null;
-    const exactGapY = snapEnabled && !lockX ? gapSnap('y', finalMoving, current.snapTargets, .001) : null;
+    const exactGapX = snapEnabled && Math.abs(dx)>6 && !lockY ? gapSnap('x', finalMoving, current.snapTargets, .001) : null;
+    const exactGapY = snapEnabled && Math.abs(dy)>6 && !lockX ? gapSnap('y', finalMoving, current.snapTargets, .001) : null;
     paintGapGuides(exactGapX, exactGapY, slideRect, current.scale);
     current.starts.forEach(start => {
       if(isLine(start.entry))window.naiLineEditor?.moveForLayout?.(start.entry.lineEntry,moveX,moveY,start.style);
       else {saved[start.entry.id] = clean({ ...start.style,x: (start.style.x || 0) + moveX,y: (start.style.y || 0) + moveY});paintEntry(start.entry);}
     });
     fireLayoutChange(); updateBox();
-  }, true);
+  }
+  function handoffDuplicate(current,event,finishNow) {
+    current.starts.forEach(({entry,before})=>assignEntryStyle(entry,before));
+    fireLayoutChange();
+    marquee.hidden=true;
+    spacingGuides.forEach(guide=>{guide.hidden=true;});
+    clearSnapGuides();
+    updateBox();
+    drag=null;
+    window.naiEditHistory?.setBusy('layout-drag',false);
+    const start={x:(current.x-current.slide.getBoundingClientRect().left)/current.scale,y:(current.y-current.slide.getBoundingClientRect().top)/current.scale};
+    const started=window.naiElementTools?.duplicateLayoutSelection?.(event,current.target,current.slide,start,finishNow);
+    if(started)return true;
+    drag=current;
+    return false;
+  }
+  document.addEventListener('pointermove', moveDrag, true);
   function finish(event, cancel = false) {
     if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!cancel && event.type === 'pointerup' && event.altKey && drag.mode==='move' && drag.starts.length && handoffDuplicate(drag,event,true)) return;
+    if (!cancel && event.type === 'pointerup' && (event.clientX !== drag.lastX || event.clientY !== drag.lastY)) moveDrag(event);
     const current = drag;
     drag = null;
     window.naiEditHistory?.setBusy('layout-drag', false);
@@ -985,6 +1214,8 @@
       recordUndo(current.starts.map(({ entry, before, textBefore }) => ({ entry, before, textBefore })));
       persistEntries(current.starts); suppressClick = true;
       current.starts.filter(({entry})=>entry.node.matches?.('[data-text-style-id]')).forEach(({entry})=>window.naiTextStyleEditor?.persistBoxSizing?.());
+    } else if (!cancel && current.collapseOnClick) {
+      setSelection([current.collapseOnClick]);
     }
     refresh();
   }
@@ -1043,6 +1274,14 @@
   window.addEventListener('resize', updateBox);
   window.addEventListener('scroll', updateBox, { passive: true });
   window.addEventListener('nai-layout-change', updateBox);
+  document.addEventListener('nai-image-mode-change', () => {
+    const entry = selected.length === 1 && selected[0].node.matches('img[data-image-style-id]') ? selected[0] : null;
+    if (!entry) return;
+    const fallback = !entry.node.classList.contains('image-style-active');
+    entry.node.classList.toggle('layout-style-multi-frame-active', fallback);
+    visualNode(entry).classList.toggle('layout-style-multi-frame-active', fallback);
+    updateBox();
+  });
   window.addEventListener('nai-line-selected', () => setSelection([]));
   window.addEventListener('beforeprint', () => { box.hidden = true; marquee.hidden = true; snapXGuide.hidden = snapYGuide.hidden = true; spacingGuides.forEach(guide => { guide.hidden = true; }); });
   window.addEventListener('afterprint', updateBox);

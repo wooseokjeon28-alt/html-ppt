@@ -102,24 +102,21 @@
   frame.addEventListener('load', watchFrameEdits);
   let presentationFallback = false;
   let presentationReturnFocus = null;
+  let presentationShortcutWindow = null;
+  let presentationShortcutWindowHandler = null;
   const presentationError = message => {
     presentationMessage.textContent = message;
     presentationStatus.hidden = !message;
   };
-  const exitPresentation = async () => {
-    if (document.fullscreenElement === frame) {
-      try { await document.exitFullscreen(); } catch {}
-      return;
-    }
-    if (presentationFallback) {
-      presentationFallback = false;
-      document.body.classList.remove('presentation-window-mode');
-      frame.contentWindow?.naiDeckControls?.restorePresentation?.();
-      presentationError('');
-      const focus = presentationReturnFocus?.isConnected ? presentationReturnFocus : presentationButton;
-      presentationReturnFocus = null;
-      focus?.focus({preventScroll:true});
-    }
+  const exitPresentation = () => {
+    if (!presentationFallback) return;
+    presentationFallback = false;
+    document.body.classList.remove('presentation-window-mode');
+    frame.contentWindow?.naiDeckControls?.restorePresentation?.();
+    presentationError('');
+    const focus = presentationReturnFocus?.isConnected ? presentationReturnFocus : presentationButton;
+    presentationReturnFocus = null;
+    focus?.focus({preventScroll:true});
   };
   window.naiWorkspaceExitPresentation = exitPresentation;
   const enterWindowPresentation = (invoker = presentationButton) => {
@@ -139,53 +136,41 @@
     frame.contentWindow.focus();
     return true;
   };
-  document.querySelector('#presentation-window')?.addEventListener('click', () => enterWindowPresentation());
   document.querySelector('#presentation-dismiss')?.addEventListener('click', () => presentationError(''));
-  presentationButton?.addEventListener('click', async () => {
-    presentationError('');
-    const deck = frame.contentWindow?.naiDeckControls;
-    if (hostSaving || window.naiWorkspaceExporting || save.disabled || !deck?.preparePresentation) {
-      presentationError('프레젠테이션은 저장·내보내기가 끝난 뒤 시작할 수 있습니다.');
-      return;
-    }
-    if (typeof frame.requestFullscreen !== 'function' || !document.fullscreenEnabled) {
-      presentationError('전체 화면을 사용할 수 없습니다. 창에서 발표를 시작하거나 닫으세요.');
-      return;
-    }
-    if (!deck.preparePresentation()) {
-      presentationError('편집 중인 입력이나 조작을 마친 뒤 전체 화면을 시작해 주세요.');
-      return;
-    }
-    presentationReturnFocus = presentationButton;
-    try {
-      await frame.requestFullscreen();
-      frame.contentWindow.focus();
-    } catch {
-      deck.restorePresentation();
-      presentationReturnFocus = null;
-      presentationError('전체 화면이 거부되었습니다. 창에서 발표를 시작하거나 닫으세요.');
-    }
-  });
-  document.addEventListener('fullscreenchange', () => {
-    const deck = frame.contentWindow?.naiDeckControls;
-    if (document.fullscreenElement === frame) {
-      presentationError('');
-      frame.contentWindow.focus();
-    } else {
-      deck?.restorePresentation?.();
-      presentationError('');
-      const focus = presentationReturnFocus?.isConnected ? presentationReturnFocus : presentationButton;
-      presentationReturnFocus = null;
-      focus?.focus({preventScroll:true});
-    }
-  });
+  presentationButton?.addEventListener('click', () => enterWindowPresentation(presentationButton));
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     if (!presentationStatus.hidden) { presentationError(''); event.preventDefault(); }
     else if (presentationFallback) { event.preventDefault(); exitPresentation(); }
   }, true);
+  const toggleCommentFromPresentation = event => {
+    const target = event.target;
+    const presentationExitFocused = target?.id === 'presentation-exit';
+    if (!presentationFallback || event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+        || !(event.code === 'KeyC' || ['c','C','ㅊ'].includes(event.key)) || target?.isContentEditable
+        || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName || '') || (target?.tagName === 'BUTTON' && !presentationExitFocused) || document.querySelector('dialog[open]')
+        || frame.contentDocument?.querySelector('dialog[open]') || frame.contentWindow?.naiCommentBusy) return false;
+    const editor = frame.contentWindow?.naiComments;
+    if (!editor) return false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    exitPresentation();
+    editor.toggle();
+    frame.contentWindow.focus();
+    return true;
+  };
+  const wirePresentationCommentShortcut = () => {
+    const win = frame.contentWindow;
+    if (!win) return;
+    if (presentationShortcutWindow && presentationShortcutWindowHandler) presentationShortcutWindow.removeEventListener?.('keydown', presentationShortcutWindowHandler, true);
+    presentationShortcutWindow = win;
+    presentationShortcutWindowHandler = toggleCommentFromPresentation;
+    win.addEventListener('keydown', presentationShortcutWindowHandler, true);
+  };
+  frame.addEventListener('load', wirePresentationCommentShortcut);
   if (frame.contentDocument?.readyState === 'complete') frameReady();
   if (frame.contentDocument?.readyState === 'complete') watchFrameEdits();
+  if (frame.contentDocument?.readyState === 'complete') wirePresentationCommentShortcut();
   document.addEventListener('keydown', event => {
     const target=event.target;
     const deck=frame.contentWindow?.naiDeckControls;
@@ -212,7 +197,8 @@
       if (!event.repeat && !hostSaving && !window.naiWorkspaceExporting && !child.naiCommentBusy && !save.disabled && !childDocument?.querySelector('#workspace-save')?.disabled && !document.querySelector('dialog[open]') && !childDocument?.querySelector('dialog[open]')) window.naiWorkspaceHostSave().catch(() => {});
       return;
     }
-    if (presentationFallback || document.fullscreenElement === frame) return;
+    if (toggleCommentFromPresentation(event)) return;
+    if (presentationFallback) return;
     const target = event.target;
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !(event.code === 'KeyC' || ['c','C','ㅊ'].includes(event.key)) || target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target?.tagName || '') || document.querySelector('dialog[open]')) return;
     const editor = frame.contentWindow?.naiComments;
@@ -292,12 +278,12 @@
   const pollRevision = async () => {
     const frameDocument = frame.contentDocument;
     if (frameDocument?.readyState === 'complete' && typeof frame.contentWindow?.naiWorkspaceSave === 'function') renderSaveState();
-    if (polling || hostSaving || window.naiWorkspaceExporting || !frameDocument || frameDocument.URL === 'about:blank'
+    if (polling || hostSaving || presentationFallback || window.naiWorkspaceExporting || !frameDocument || frameDocument.URL === 'about:blank'
         || frameDocument.readyState !== 'complete' || typeof frame.contentWindow?.naiWorkspaceSave !== 'function') return;
     polling = true;
     try {
       const response = await fetch(`/api/documents/${id}`, {method:'HEAD',cache:'no-store'});
-      if (!response.ok) return;
+      if (!response.ok || presentationFallback) return;
       const remote = response.headers.get('ETag'), source = response.headers.get('X-Source-Revision');
       const encodedTitle = response.headers.get('X-Document-Title');
       const remoteTitle = encodedTitle ? decodeURIComponent(encodedTitle) : savedTitle;

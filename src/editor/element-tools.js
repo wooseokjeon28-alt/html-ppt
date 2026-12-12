@@ -110,6 +110,11 @@
       return { blob:output, width:targetWidth, height:targetHeight };
     } finally { bitmap.close?.(); }
   }
+  async function prepareImageDataURL(file) {
+    const prepared=await prepareImage(file),dataURL=await readAsDataURL(prepared.blob);
+    if(dataURL.length>440*1024)throw new Error('이미지 저장 데이터가 너무 큽니다. 더 작은 이미지를 선택해 주세요.');
+    return {...prepared,dataURL};
+  }
   async function uploadImage(file) {
     if (!file) return;
     if (window.naiCommentBusy || window.parent?.naiCommentBusy) throw new Error('수정 요청 작성이 끝난 뒤 이미지를 추가해 주세요.');
@@ -576,17 +581,17 @@
   }
   document.addEventListener('copy',copy);
   document.addEventListener('paste',paste);
-  function beginDuplicate(event,target,slide) {
-    if (!event.altKey || event.button!==0) return false;
+  function beginDuplicate(event,target,slide,startAt=null,forceSelection=false) {
+    if (!event.altKey || (!forceSelection && event.button!==0)) return false;
     const selections=rootsForSelection(), hit=window.naiLayoutEditor?.entryForTarget?.(target,event);
     const inside=selections.some(entry=>entry===hit || (entry.lineEntry ? entry.lineEntry.id===hit?.lineEntry?.id : entry.node===hit?.node || entry.node.contains?.(hit?.node)));
-    const sources=inside?selections:hit?[hit]:[];
+    const sources=forceSelection?selections:inside?selections:hit?[hit]:[];
     if(!sources.length) return false;
     let trees; try { trees=selectedTrees(sources); } catch(error) { announce(error.message || '복제할 수 없습니다'); event.preventDefault(); event.stopImmediatePropagation(); return true; }
     if(!trees.length) return false;
     try { trees=rankNew(trees); }
     catch(error) { announceError(error,'맨 위에 복제할 수 없습니다'); event.preventDefault(); event.stopImmediatePropagation(); return true; }
-    const start=point(slide,event), previewItems=trees.map(item=>({slideId:item.slideId,node:offsetTree(item.node,0,0)}));
+    const start=startAt||point(slide,event), previewItems=trees.map(item=>({slideId:item.slideId,node:offsetTree(item.node,0,0)}));
     let preview; try { preview=api.preview(previewItems); } catch(error) { announce(error.message || '복제 미리보기를 만들 수 없습니다'); event.preventDefault(); event.stopImmediatePropagation(); return true; }
     duplicate={slide,trees,start,preview,moved:false,pointerId:event.pointerId};
     window.naiEditHistory?.setBusy('element-tool',true);
@@ -597,11 +602,18 @@
     suppressClick=false;
     if (handled.has(event) || event.button!==0 || blocked() || editableTarget(target) || target?.closest?.('[data-tool-mode-ui]')) return false;
     handled.add(event);
+    if(event.altKey&&target?.closest?.('.layout-style-box')&&target.closest('[data-layout-resize]'))target=rootsForSelection()[0]?.node||target;
     const slide=activeSlide(target); if(!slide) return false;
     if (mode) return beginDrawing(event,target,slide);
     return beginDuplicate(event,target,slide);
   }
-  window.naiElementTools={handlePointerDown, cancelPending(){ if(!draw&&!duplicate)return false; end(null,true); return true; },orderHelpers:{makesStackingContext,comparePaintNodes,stackingContextParent}};
+  function duplicateLayoutSelection(event,target,slide,startAt,finishNow=false) {
+    if(duplicate||!beginDuplicate(event,target,slide,startAt,true))return false;
+    moveDuplicate(event);
+    if(finishNow)end(event,false);
+    return true;
+  }
+  window.naiElementTools={handlePointerDown,duplicateLayoutSelection,prepareImageDataURL,cancelPending(){ if(!draw&&!duplicate)return false; end(null,true); return true; },orderHelpers:{makesStackingContext,comparePaintNodes,stackingContextParent}};
   const orderWrap=document.createElement('div');orderWrap.className='nai-order-tool';orderWrap.dataset.toolModeUi='';
   orderWrap.innerHTML='<button type="button" id="nai-order-toggle" aria-label="레이어 순서" title="레이어 순서" aria-haspopup="menu" aria-expanded="false" hidden><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 5h9M3 10h14M3 15h9M14 3l3 2-3 2M6 13l-3 2 3 2"/></svg></button><div id="nai-order-menu" role="menu" aria-label="레이어 순서" hidden><button type="button" role="menuitem" data-order-action="backward">뒤로</button><button type="button" role="menuitem" data-order-action="forward">앞으로</button><button type="button" role="menuitem" data-order-action="back">맨 뒤로</button><button type="button" role="menuitem" data-order-action="front">맨 앞으로</button></div>';
   const orderToggle=orderWrap.querySelector('#nai-order-toggle'),orderMenu=orderWrap.querySelector('#nai-order-menu'),orderButtons=[...(orderMenu?.querySelectorAll?.('[data-order-action]')||[])];
@@ -652,6 +664,15 @@
     ['nai-layout-selection-change','nai-line-selected','nai-image-mode-change','nai-text-selection-change','nai-layout-change','nai-edit-history-change'].forEach(type=>window.addEventListener(type,refreshAlignMenu));
   }
   refreshAlignMenu();
+  function moveDuplicate(event) {
+    if(!duplicate||event.pointerId!==duplicate.pointerId)return;
+    const at=point(duplicate.slide,event);let dx=at.x-duplicate.start.x,dy=at.y-duplicate.start.y;
+    if(event.shiftKey){if(Math.abs(dx)>=Math.abs(dy))dy=0;else dx=0;}
+    duplicate.moved ||= Math.abs(dx)+Math.abs(dy)>1;
+    const bounded=boundedDelta(duplicate.trees,duplicate.slide,dx,dy);
+    duplicate.preview.remove(); duplicate.preview=api.preview(duplicate.trees.map(item=>({slideId:item.slideId,node:offsetTree(item.node,bounded.dx,bounded.dy)})));
+    duplicate.dx=bounded.dx; duplicate.dy=bounded.dy; event.preventDefault();
+  }
   document.addEventListener('pointermove', event => {
     if (draw) {
       if(event.pointerId !== draw.pointerId) return;
@@ -661,15 +682,7 @@
       draw.preview.line.setAttribute('x1',snapped.x1); draw.preview.line.setAttribute('y1',snapped.y1); draw.preview.line.setAttribute('x2',snapped.x2); draw.preview.line.setAttribute('y2',snapped.y2);
       window.naiLineEditor?.showGuides?.(snap?.matches,draw.slide);
       event.preventDefault();
-    } else if (duplicate) {
-      if(event.pointerId !== duplicate.pointerId) return;
-      const at=point(duplicate.slide,event);let dx=at.x-duplicate.start.x,dy=at.y-duplicate.start.y;
-      if(event.shiftKey){if(Math.abs(dx)>=Math.abs(dy))dy=0;else dx=0;}
-      duplicate.moved ||= Math.abs(dx)+Math.abs(dy)>1;
-      const bounded=boundedDelta(duplicate.trees,duplicate.slide,dx,dy);
-      duplicate.preview.remove(); duplicate.preview=api.preview(duplicate.trees.map(item=>({slideId:item.slideId,node:offsetTree(item.node,bounded.dx,bounded.dy)})));
-      duplicate.dx=bounded.dx; duplicate.dy=bounded.dy; event.preventDefault();
-    }
+    } else if (duplicate) moveDuplicate(event);
   },true);
   function end(event,cancel=false) {
     if(draw) {

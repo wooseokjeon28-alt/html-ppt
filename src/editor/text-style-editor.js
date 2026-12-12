@@ -6,6 +6,10 @@
   const families = new Set(fonts.flatMap(([, entries]) => entries.map(([name]) => name)));
   const weights = ['100','200','300','400','500','600','700','800','900'];
   const weightNames = ['Thin','Extra Light','Light','Regular','Medium','Semi Bold','Bold','Extra Bold','Black'];
+  const typographyProperties = ['fontFamily','fontWeight','fontSize','letterSpacing','letterSpacingPercent','lineHeight','fontStyle','textDecorationLine','textAlign'];
+  const sizePresets = [12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72, 96];
+  function decorationLines(value) { return [...new Set(String(value || '').split(/\s+/).filter(line => ['underline','line-through'].includes(line)))].join(' '); }
+  function scrubRangeValue(value, min, max) { return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min; }
   const familyWeights = { 'Instrument Serif': ['400'], 'JetBrains Mono': weights.slice(0, 8) };
   const textBoxModes = new Set(['autoWidth','autoHeight','fixed']);
   function validTextBoxState(style) {
@@ -37,11 +41,12 @@
     return allowed.includes(weight) ? weight : allowed.includes(originalWeight) ? originalWeight : '400';
   }
   function fontWeightChoices(family, originalWeight) {
-    const allowed = familyWeights[family] || weights;
+    const available = familyWeights[family] || weights;
+    const allowed = ['400','500','700'].filter(value => available.includes(value));
     return { allowed, originalAvailable: !familyWeights[family] || allowed.includes(originalWeight) };
   }
   if (typeof module === 'object' && module.exports) {
-    module.exports = { effectiveFontFamily, effectiveFontWeight, fontWeightChoices, validTextBoxState, textBoxProperties, textBoxDimensionsForMode, nextTextBoxMode };
+    module.exports = { effectiveFontFamily, effectiveFontWeight, fontWeightChoices, validTextBoxState, textBoxProperties, textBoxDimensionsForMode, nextTextBoxMode, decorationLines, scrubRangeValue, typographyProperties, sizePresets };
     return;
   }
   const key = 'nai-text-styles-2027-v1';
@@ -69,7 +74,7 @@
     const scope = slide.dataset.styleScope || (slide.matches('.cover-photo-study') ? 'selected-cover' : `${location.pathname.includes('Variations') || location.pathname.includes('studies') ? 'studies' : 'deck'}-${[...document.querySelectorAll('.slide')].indexOf(slide)}`);
     node.dataset.textStyleId = node.dataset.editorId || `${scope}-${index + Number(slide.dataset.textStyleOffset || 0)}`;
     node.title = '클릭해서 폰트 · 크기 · 색상 · 굵기 변경';
-    originals.set(node, { fontFamily: node.style.fontFamily, fontWeight: node.style.fontWeight, fontSize: node.style.fontSize, letterSpacing: node.style.letterSpacing, lineHeight: node.style.lineHeight, color: node.style.color, textAlign: node.style.textAlign });
+    originals.set(node, { fontFamily: node.style.fontFamily, fontWeight: node.style.fontWeight, fontSize: node.style.fontSize, letterSpacing: node.style.letterSpacing, lineHeight: node.style.lineHeight, color: node.style.color, textAlign: node.style.textAlign, fontStyle: node.style.fontStyle, textDecorationLine: node.style.textDecorationLine });
     originalBoxes.set(node, Object.fromEntries(['width','height','min-width','max-width','min-height','max-height','white-space','box-sizing','overflow','display'].map(property => [property, [node.style.getPropertyValue(property), node.style.getPropertyPriority(property)]])));
     if (getComputedStyle(node).display === 'inline') originalBoxes.get(node).inlineText = true;
     defaults.set(node, { family: getComputedStyle(node).fontFamily.split(',')[0].replace(/["']/g, ''), weight: getComputedStyle(node).fontWeight });
@@ -182,6 +187,8 @@
     const restore = (exists, style) => {
       if (exists) saved[id] = { ...style }; else delete saved[id];
       apply(node, saved[id]);
+      window.dispatchEvent(new Event('nai-layout-change'));
+      if (active === node && workspaceEditor) window.naiFloatingPanels?.place(panel, node);
       try { window.naiWorkspacePersist(key, JSON.stringify(saved)); } catch { /* Keep the restored style in this tab. */ }
       if (active === node) refresh();
     };
@@ -203,7 +210,9 @@
     if (Number.isFinite(style.letterSpacingPercent) && style.letterSpacingPercent >= -100 && style.letterSpacingPercent <= 1000) node.style.letterSpacing = `${style.letterSpacingPercent / 100}em`;
     if (Number.isFinite(style.lineHeight) && style.lineHeight >= .5 && style.lineHeight <= 4) node.style.lineHeight = style.lineHeight;
     if (/^#[\da-f]{6}$/i.test(style.color)) node.style.color = style.color;
-    if (['left','center','right'].includes(style.textAlign)) node.style.textAlign = style.textAlign;
+    if (['left','center','right','justify'].includes(style.textAlign)) node.style.textAlign = style.textAlign;
+    if (style.fontStyle === 'italic' || style.fontStyle === 'normal') node.style.fontStyle = style.fontStyle;
+    if (Object.hasOwn(style, 'textDecorationLine')) node.style.textDecorationLine = decorationLines(style.textDecorationLine) || 'none';
     applyBox(node, style);
   }
   function setBoxProperty(node, property, value) {
@@ -270,6 +279,7 @@
   }
   const panel = document.createElement('aside');
   const workspaceEditor = document.body.classList.contains('editor-view') && !!document.querySelector('.toolbar-actions');
+  const boxModesMarkup = `<div class="text-box-modes" role="group" aria-label="텍스트 상자 크기 방식"><button type="button" data-text-box-mode="autoWidth" aria-label="자동 너비" title="자동 너비 · 한 줄 길이에 맞춰 너비 조절"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M8 7l-5 5 5 5m8-10 5 5-5 5"/></svg></button><button type="button" data-text-box-mode="autoHeight" aria-label="자동 높이" title="자동 높이 · 너비에 맞춰 줄 바꿈, 높이 자동 조절"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></svg></button><button type="button" data-text-box-mode="fixed" aria-label="고정 크기" title="고정 크기 · 너비와 높이 유지"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5z"/></svg></button></div>`;
   const selectionStyle = document.createElement('style');
   selectionStyle.textContent = '[data-text-style-id]:hover:not(.text-style-active):not(.layout-style-active){outline:none!important}[data-text-style-id].text-style-active{outline-width:1px!important;outline-offset:2px!important}' +
     'body:not(.editor-view) .text-style-panel{display:block!important;box-sizing:border-box!important;width:min(310px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important}' +
@@ -294,18 +304,20 @@
   panel.className = 'text-style-panel';
   panel.hidden = true;
   panel.setAttribute('aria-label', '선택한 텍스트 스타일');
-  panel.innerHTML = `<header data-panel-grip><div class="editor-panel-heading"><strong>텍스트</strong><span id="text-style-title"></span></div><button type="button" id="text-style-close" aria-label="닫기">✕</button></header>
-    <div class="text-box-modes" role="group" aria-label="텍스트 상자 크기 방식"><button type="button" data-text-box-mode="autoWidth" aria-label="자동 너비" title="자동 너비 · 한 줄 길이에 맞춰 너비 조절"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h9M4 17h16M2 12h2m16 0h2"/><path d="m3 10-2 2 2 2m18-4 2 2-2 2"/></svg></button><button type="button" data-text-box-mode="autoHeight" aria-label="자동 높이" title="자동 높이 · 너비에 맞춰 줄 바꿈, 높이 자동 조절"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h6M8 16h8M12 2v2m0 16v2"/><path d="m10 3 2-2 2 2m-4 18 2 2 2-2"/></svg></button><button type="button" data-text-box-mode="fixed" aria-label="고정 크기" title="고정 크기 · 너비와 높이 유지"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM8 9h8M8 12h8M8 15h5"/><path d="m3 7 2-2 2 2m10 10 2 2 2-2"/></svg></button></div>
-    <label id="text-style-font-label">폰트<button type="button" id="text-style-font" aria-labelledby="text-style-font-label text-style-font" aria-haspopup="listbox" aria-expanded="false" aria-controls="text-style-font-menu">원래 폰트 ▾</button></label><div id="text-style-font-menu" role="listbox" aria-label="폰트 미리보기" hidden></div>
-    <div class="text-style-metrics"><label>크기 (px)<input type="number" id="text-style-size" min="6" max="400" step="1" inputmode="decimal"></label><label>자간 (%)<input type="number" id="text-style-spacing" min="-100" max="1000" step="0.1" inputmode="decimal"></label><label>줄간격 (%)<input type="number" id="text-style-leading" min="50" max="400" step="1" inputmode="decimal" placeholder="자동"></label><label>굵기<div class="text-style-weight-controls"><button type="button" data-text-bold aria-label="굵게" aria-pressed="false" title="굵게">B</button><select id="text-style-weight"><option value="">원래 굵기</option>${weights.map((weight, i) => `<option value="${weight}">${['Thin','Extra Light','Light','Regular','Medium','Semi Bold','Bold','Extra Bold','Black'][i]} · ${weight}</option>`).join('')}</select></div></label><label>정렬<div id="text-style-align" role="group" aria-label="글자 정렬" class="text-style-align-controls"><button type="button" data-align-value="" aria-label="원래 정렬" title="원래 정렬">↺</button><button type="button" data-align-value="left" aria-label="왼쪽 정렬" title="왼쪽 정렬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h16M4 20h10"/></svg></button><button type="button" data-align-value="center" aria-label="가운데 정렬" title="가운데 정렬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M7 10h10M4 15h16M7 20h10"/></svg></button><button type="button" data-align-value="right" aria-label="오른쪽 정렬" title="오른쪽 정렬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M10 10h10M4 15h16M10 20h10"/></svg></button></div></label></div>
-    <label class="text-style-color-label">색상<div class="text-style-color"><input type="color" id="text-style-color" aria-label="색상 선택"><input type="text" id="text-style-hex" aria-label="색상 코드" maxlength="7" spellcheck="false"></div></label>
-<output id="text-style-status" aria-live="polite"></output>`;
+  panel.innerHTML = `<header data-panel-grip><div class="editor-panel-heading"><strong>텍스트</strong></div><button type="button" id="text-style-close" aria-label="닫기">×</button></header>
+    <label id="text-style-font-label"><span class="visually-hidden">글꼴</span><button type="button" id="text-style-font" aria-labelledby="text-style-font-label text-style-font" aria-haspopup="listbox" aria-expanded="false" aria-controls="text-style-font-list"><span class="text-style-font-value">원래 폰트</span><span class="text-style-font-caret" aria-hidden="true">▾</span></button></label><div id="text-style-font-menu" hidden><input type="search" id="text-style-font-search" aria-label="글꼴 검색" placeholder="글꼴 검색"><div id="text-style-font-list" role="listbox" aria-label="폰트 미리보기"></div><button type="button" data-reset-text-style aria-label="텍스트 속성 초기화" title="서식 초기화">원래 서식</button></div>
+    <div class="text-style-primary-row"><label class="text-style-weight-field"><span class="visually-hidden">굵기</span><div class="text-style-weight-controls"><select id="text-style-weight" aria-label="글꼴 굵기"><option value="">Regular</option></select></div></label><label class="text-style-size-field"><span class="visually-hidden">크기</span><span class="text-style-size-controls"><span class="text-style-number"><input type="number" id="text-style-size" min="6" max="400" step="1" inputmode="decimal" aria-label="크기 (px)"><span class="text-style-unit" aria-hidden="true">px</span></span><select id="text-style-size-preset" aria-label="글자 크기 미리 설정" title="글자 크기 미리 설정"><option value="">▾</option>${sizePresets.map(value => `<option value="${value}">${value}</option>`).join('')}</select></span></label></div>
+    <div class="text-style-format" role="group" aria-label="문자 서식"><button type="button" data-text-bold aria-label="굵게" aria-pressed="false" title="굵게"><b>B</b></button><button type="button" data-text-italic aria-label="기울임꼴" aria-pressed="false" title="기울임꼴"><i>I</i></button><button type="button" data-text-underline aria-label="밑줄" aria-pressed="false" title="밑줄"><u>U</u></button><button type="button" data-text-strike aria-label="취소선" aria-pressed="false" title="취소선"><s>S</s></button><label class="text-style-color-swatch" title="글자 색상"><input type="color" id="text-style-color" aria-label="색상 선택"></label><input type="text" id="text-style-hex" aria-label="색상 코드" maxlength="7" spellcheck="false"></div>
+    <div class="text-style-align-controls" id="text-style-align" role="group" aria-label="글자 정렬"><button type="button" data-align-value="left" aria-label="왼쪽 정렬" title="왼쪽 정렬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h16M4 20h10"/></svg></button><button type="button" data-align-value="center" aria-label="가운데 정렬" title="가운데 정렬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M7 10h10M4 15h16M7 20h10"/></svg></button><button type="button" data-align-value="right" aria-label="오른쪽 정렬" title="오른쪽 정렬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M10 10h10M4 15h16M10 20h10"/></svg></button><button type="button" data-align-value="justify" aria-label="양쪽 정렬" title="양쪽 정렬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h16M4 15h16M4 20h16"/></svg></button></div>
+    <div class="text-style-spacing-row"><label class="text-style-leading-field"><span class="visually-hidden">줄 간격</span><span class="text-style-scrubbed"><span class="text-style-number"><button type="button" class="text-style-scrub" id="text-style-leading-scrub" role="slider" tabindex="0" aria-label="줄 간격 가로 조절" aria-valuemin="50" aria-valuemax="400" aria-valuenow="130" title="드래그하거나 화살표 키로 줄 간격 조절"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-3-13 3-3 3 3m-6 10 3 3 3-3"/></svg></button><input type="number" id="text-style-leading" min="50" max="400" step="1" placeholder="130%" aria-label="줄 간격 (%)"><span class="text-style-unit" aria-hidden="true">%</span></span></span></label><label class="text-style-spacing-field"><span class="visually-hidden">자간</span><span class="text-style-scrubbed"><span class="text-style-number"><button type="button" class="text-style-scrub" id="text-style-spacing-scrub" role="slider" tabindex="0" aria-label="자간 가로 조절" aria-valuemin="-100" aria-valuemax="1000" aria-valuenow="0" title="드래그하거나 화살표 키로 자간 조절"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M7 9l-3 3 3 3m10-6 3 3-3 3"/></svg></button><input type="number" id="text-style-spacing" min="-100" max="1000" step="0.1" inputmode="decimal" aria-label="자간 (%)"><span class="text-style-unit" aria-hidden="true">%</span></span></span></label></div>
+    <div class="text-style-box-row"><span>텍스트 박스</span>${boxModesMarkup}</div><output id="text-style-status" aria-live="polite"></output>`;
   document.body.append(panel);
   if (workspaceEditor) window.addEventListener('pointerdown', event => {
     if (panel.querySelector('[data-panel-grip]').contains(event.target)) closeMenu();
   }, true);
   window.naiFloatingPanels?.register(panel, 'text');
   const font = panel.querySelector('#text-style-font');
+  const fontValue = font.querySelector('.text-style-font-value');
   const weight = panel.querySelector('#text-style-weight');
   const alignment = panel.querySelector('#text-style-align');
   const boxModeButtons = [...panel.querySelectorAll('[data-text-box-mode]')];
@@ -316,15 +328,11 @@
   const hex = panel.querySelector('#text-style-hex');
   const status = panel.querySelector('output');
   const menu = panel.querySelector('#text-style-font-menu');
-  size.parentElement.classList.add('text-style-size-field');
-  spacing.parentElement.classList.add('text-style-spacing-field');
-  leading.parentElement.classList.add('text-style-leading-field');
-  weight.parentElement.parentElement.classList.add('text-style-weight-field');
-  alignment.parentElement.classList.add('text-style-align-field');
-  if (workspaceEditor) {
-    const metrics = panel.querySelector('.text-style-metrics');
-    [weight.parentElement.parentElement, size.parentElement, leading.parentElement, spacing.parentElement, alignment.parentElement, panel.querySelector('.text-style-color-label')].forEach(field => metrics.append(field));
-  }
+  const fontList = panel.querySelector('#text-style-font-list');
+  const fontSearch = panel.querySelector('#text-style-font-search');
+  const spacingScrub = panel.querySelector('#text-style-spacing-scrub');
+  const leadingScrub = panel.querySelector('#text-style-leading-scrub');
+  const sizePreset = panel.querySelector('#text-style-size-preset');
   const options = [];
   function addFont(value, name) {
     const option = document.createElement('button');
@@ -348,7 +356,7 @@
       font.focus({ preventScroll: true });
     });
     options.push(option);
-    menu.append(option);
+    fontList.append(option);
   }
   addFont('', '원래 폰트');
   fonts.forEach(([label, entries]) => {
@@ -356,8 +364,27 @@
     heading.className = 'text-style-font-group';
     heading.textContent = label;
     heading.setAttribute('role', 'presentation');
-    menu.append(heading);
+    fontList.append(heading);
     entries.forEach(([value, name]) => addFont(value, name));
+  });
+  function filterFonts(query) {
+    const needle = query.trim().toLocaleLowerCase();
+    options.forEach(option => { option.hidden = !!needle && !option.textContent.toLocaleLowerCase().includes(needle); });
+    for (const heading of fontList.querySelectorAll('.text-style-font-group')) {
+      let visible = false;
+      let next = heading.nextElementSibling;
+      while (next && !next.classList.contains('text-style-font-group')) {
+        const show = !needle || next.textContent.toLocaleLowerCase().includes(needle);
+        next.hidden = !show; visible ||= show; next = next.nextElementSibling;
+      }
+      heading.hidden = !visible;
+    }
+  }
+  fontSearch.addEventListener('input', () => filterFonts(fontSearch.value));
+  fontSearch.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown') { event.preventDefault(); options.find(option => !option.hidden)?.focus(); }
+    if (event.key === 'Enter') { event.preventDefault(); options.find(option => !option.hidden)?.click(); }
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); font.focus(); }
   });
   function previewFont(value) {
     if (!active) return;
@@ -387,14 +414,18 @@
     const left = rect.right + width + 8 < innerWidth ? rect.right + 8 : Math.max(12, rect.left - width - 8);
     menu.style.left = `${left}px`;
     menu.style.top = `${Math.max(12, Math.min(rect.top, innerHeight - menu.offsetHeight - 12))}px`;
+    fontSearch.value = '';
+    filterFonts('');
+    fontSearch.focus({ preventScroll:true });
     const selected = options.find(option => option.dataset.font === (saved[active.dataset.textStyleId]?.fontFamily || ''));
     selected.scrollIntoView({ block: 'nearest' });
   });
-  menu.addEventListener('keydown', event => {
+  fontList.addEventListener('keydown', event => {
     const index = options.indexOf(document.activeElement);
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      options[(index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length].focus();
+      const visibleOptions = options.filter(option => !option.hidden);
+      visibleOptions[(Math.max(0, visibleOptions.indexOf(document.activeElement)) + (event.key === 'ArrowDown' ? 1 : visibleOptions.length - 1)) % visibleOptions.length].focus();
     }
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(); font.focus(); }
     if (event.key === 'Tab') closeMenu();
@@ -403,12 +434,14 @@
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       if (menu.hidden) font.click();
-      options.find(option => option.getAttribute('aria-selected') === 'true').focus();
+      fontSearch.focus();
     }
   });
   let active;
   let editing;
   let editOverlay;
+  let editFrame;
+  let editFrameObserver;
   let editVisibility;
   let editController;
   function finishInlineEdit(commit) {
@@ -420,9 +453,14 @@
     const hadSaved = typeof savedContent[id] === 'string';
     const beforeLayout = captureBoxLayout(node);
     editController.abort();
+    editFrameObserver?.disconnect();
+    editFrameObserver = null;
     editOverlay.remove();
+    editFrame?.remove();
+    editFrame = null;
     node.style.visibility = editVisibility;
     editing = null;
+    document.body.classList.remove('text-style-inline-editing');
     if (commit) {
       if (value !== before) {
         applyContent(node, value);
@@ -478,6 +516,7 @@
     }
     copyTextStyle(node, editOverlay);
     editOverlay.removeAttribute('id');
+    editOverlay.classList.remove('text-style-active','layout-style-active','layout-style-frame-active','layout-style-multi-frame-active');
     ['data-text-style-id','data-layout-style-id','data-image-style-id'].forEach(attribute => editOverlay.removeAttribute(attribute));
     editOverlay.querySelectorAll('[id], [data-text-style-id], [data-layout-style-id], [data-image-style-id]').forEach(child => {
       if (child.hasAttribute('data-text-style-id')) { child.dataset.textStyleLock = 'true'; child.contentEditable = 'false'; }
@@ -488,7 +527,7 @@
     });
     const authoredWidth = node.computedStyleMap?.().get('width')?.toString();
     const intrinsicWidth = authoredWidth === 'max-content';
-    Object.assign(editOverlay.style, { position: 'fixed', left: `${rect.left}px`, top: `${rect.top - inlineOffset}px`, width: intrinsicWidth ? 'max-content' : `${rect.width}px`, minWidth: intrinsicWidth ? '0' : `${rect.width}px`, maxWidth: intrinsicWidth ? 'none' : `${rect.width}px`, minHeight: `${rect.height}px`, margin: '0', zIndex: '10000', transform: 'none', translate: 'none', scale: 'none', rotate: 'none', boxSizing: 'border-box', outline: '1px solid #ef685a', outlineOffset: '2px', visibility: 'visible' });
+    Object.assign(editOverlay.style, { position: 'fixed', left: `${rect.left}px`, top: `${rect.top - inlineOffset}px`, width: intrinsicWidth ? 'max-content' : `${rect.width}px`, minWidth: intrinsicWidth ? '0' : `${rect.width}px`, maxWidth: intrinsicWidth ? 'none' : `${rect.width}px`, minHeight: `${rect.height}px`, margin: '0', zIndex: '10000', transform: 'none', translate: 'none', scale: 'none', rotate: 'none', boxSizing: 'border-box', outline: 'none', visibility: 'visible' });
     const box = boxState(node);
     if (box) {
       editOverlay.style.width = box.textBoxMode === 'autoWidth' ? 'max-content' : `${rect.width}px`;
@@ -501,6 +540,22 @@
     }
     editOverlay.contentEditable = 'plaintext-only';
     document.body.append(editOverlay);
+    editFrame = document.createElement('div');
+    editFrame.className = 'text-style-edit-frame';
+    editFrame.setAttribute('aria-hidden', 'true');
+    Object.assign(editFrame.style, { position: 'fixed', zIndex: '10001', boxSizing: 'border-box', outline: '1px solid #4fa4d2', outlineOffset: '1px', border: '0', borderRadius: '0', pointerEvents: 'none' });
+    const updateEditFrame = () => {
+      if (!editOverlay?.isConnected || !editFrame?.isConnected) return;
+      const bounds = editOverlay.getBoundingClientRect();
+      Object.assign(editFrame.style, { left: `${bounds.left}px`, top: `${bounds.top}px`, width: `${bounds.width}px`, height: `${bounds.height}px` });
+    };
+    document.body.append(editFrame);
+    updateEditFrame();
+    if (typeof ResizeObserver === 'function') {
+      editFrameObserver = new ResizeObserver(updateEditFrame);
+      editFrameObserver.observe(editOverlay);
+    }
+    document.body.classList.add('text-style-inline-editing');
     node.style.visibility = 'hidden';
     editController = new AbortController();
     const options = { signal: editController.signal };
@@ -514,7 +569,8 @@
       if (event.relatedTarget && !editOverlay.contains(event.relatedTarget)) finishInlineEdit(true);
     }, options);
     editOverlay.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishInlineEdit(false); }
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finishInlineEdit(true); }
     }, options);
     editOverlay.addEventListener('paste', event => {
       event.preventDefault();
@@ -559,22 +615,31 @@
     const family = effectiveFontFamily(style.fontFamily, original.family);
     const choices = fontWeightChoices(family, original.weight);
     options[0].textContent = `원래 폰트 (${defaults.get(active).family})`;
-    font.textContent = `${family} ▾`;
+    fontValue.textContent = family;
     options.forEach(option => option.setAttribute('aria-selected', String(option.dataset.font === (style.fontFamily || ''))));
-    weight.replaceChildren(...(choices.originalAvailable ? [new Option(`원래 굵기 (${original.weight})`, '')] : []), ...choices.allowed.map(value => new Option(`${weightNames[weights.indexOf(value)]} · ${value}`, value)));
-    weight.value = choices.allowed.includes(style.fontWeight) ? style.fontWeight : choices.originalAvailable ? '' : effectiveFontWeight(family, style.fontWeight, original.weight);
+    weight.replaceChildren(...(choices.originalAvailable ? [new Option(original.weight === '400' ? 'Regular' : `원래 굵기 (${original.weight})`, '')] : []), ...choices.allowed.filter(value => !(value === '400' && original.weight === '400')).map(value => new Option(`${weightNames[weights.indexOf(value)]} · ${value}`, value)));
+    weight.value = original.weight === '400' && style.fontWeight === '400' ? '' : choices.allowed.includes(style.fontWeight) ? style.fontWeight : choices.originalAvailable ? '' : effectiveFontWeight(family, style.fontWeight, original.weight);
     alignment.value = style.textAlign || '';
     const inferredMode = validTextBoxState(style) ? style.textBoxMode : inferredTextBoxMode(active);
     boxModeButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.textBoxMode === inferredMode)));
     const computed = getComputedStyle(active);
     const actualAlignment = computed.textAlign === 'start' ? (computed.direction === 'rtl' ? 'right' : 'left') : computed.textAlign === 'end' ? (computed.direction === 'rtl' ? 'left' : 'right') : computed.textAlign;
-    alignment.querySelectorAll('[data-align-value]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.alignValue !== '' && button.dataset.alignValue === actualAlignment)));
+    alignment.querySelectorAll('[data-align-value]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.alignValue === '' ? !style.textAlign : button.dataset.alignValue === actualAlignment)));
     panel.querySelector('[data-text-bold]').setAttribute('aria-pressed', String(Number(computed.fontWeight) >= 600));
     panel.querySelector('[data-text-bold]').disabled = !!familyWeights[family] && !familyWeights[family].includes('700');
+    panel.querySelector('[data-text-italic]').setAttribute('aria-pressed', String(computed.fontStyle === 'italic'));
+    const decorations = decorationLines(computed.textDecorationLine || computed.textDecoration);
+    panel.querySelector('[data-text-underline]').setAttribute('aria-pressed', String(decorations.split(' ').includes('underline')));
+    panel.querySelector('[data-text-strike]').setAttribute('aria-pressed', String(decorations.split(' ').includes('line-through')));
     size.value = parseFloat(computed.fontSize);
+    sizePreset.value = '';
     spacing.value = Number(((parseFloat(computed.letterSpacing) || 0) / parseFloat(computed.fontSize) * 100).toFixed(2));
+    spacingScrub.setAttribute('aria-valuenow', String(scrubRangeValue(Number(spacing.value), -100, 1000)));
+    spacingScrub.title = `자간 ${spacing.value}% · 드래그하거나 화살표 키로 조절`;
     const ratio = parseFloat(computed.lineHeight) / parseFloat(computed.fontSize);
     leading.value = Number.isFinite(ratio) ? Number((ratio * 100).toFixed(2)) : '';
+    leadingScrub.setAttribute('aria-valuenow', String(scrubRangeValue(Number(leading.value || 120), 50, 400)));
+    leadingScrub.title = `줄 간격 ${leading.value || '자동'}% · 드래그하거나 화살표 키로 조절`;
     const rgb = getComputedStyle(active).color.match(/[\d.]+/g).slice(0, 3);
     color.value = '#' + rgb.map(value => Math.round(Number(value)).toString(16).padStart(2, '0')).join('');
     hex.value = color.value;
@@ -584,6 +649,7 @@
     try { window.naiWorkspacePersist(key, JSON.stringify(saved)); status.textContent = ''; }
     catch { status.textContent = '저장하지 못했습니다. 다시 시도해 주세요.'; }
   }
+  let activeScrub = null;
   function update(property, value) {
     if (!active) return;
     const id = active.dataset.textStyleId;
@@ -596,8 +662,10 @@
     saved[id] = { ...saved[id], [property]: value };
     apply(active, saved[id]);
     persist();
+    window.dispatchEvent(new Event('nai-layout-change'));
+    if (workspaceEditor) window.naiFloatingPanels?.place(panel, active);
     clearTimeout(styleHistoryTimer);
-    styleHistoryTimer = setTimeout(finishStyleHistory, 700);
+    if (!activeScrub) styleHistoryTimer = setTimeout(finishStyleHistory, 700);
   }
   let clickTimer;
   function selectText(target, event) {
@@ -606,8 +674,6 @@
     active = target;
     window.dispatchEvent(new Event('nai-text-selection-change'));
     active.classList.add('text-style-active');
-    panel.querySelector('#text-style-title').textContent = '';
-    panel.querySelector('#text-style-title').title = active.textContent.trim();
     refresh();
     panel.hidden = false;
     if (workspaceEditor) window.naiFloatingPanels?.place(panel, active);
@@ -628,7 +694,7 @@
     if (editing && editOverlay.contains(event.target)) { clearTimeout(clickTimer); return; }
     if (editing) finishInlineEdit(true);
     if (panel.contains(event.target)) {
-      if (!menu.contains(event.target) && event.target !== font) closeMenu();
+      if (!menu.contains(event.target) && !font.contains(event.target)) closeMenu();
       return;
     }
     clearTimeout(clickTimer);
@@ -653,18 +719,61 @@
       if (Number.isFinite(value) && value >= min && value <= max) {
         update(property, property === 'lineHeight' ? value / 100 : value);
         if (property === 'fontSize') {
+          sizePreset.value = '';
           const computed = getComputedStyle(active);
           spacing.value = Number(((parseFloat(computed.letterSpacing) || 0) / value * 100).toFixed(2));
-        }
+          spacingScrub.setAttribute('aria-valuenow', String(scrubRangeValue(Number(spacing.value), -100, 1000)));
+    spacingScrub.title = `자간 ${spacing.value}% · 드래그하거나 화살표 키로 조절`;
+        } else if (property === 'letterSpacingPercent') { spacingScrub.setAttribute('aria-valuenow', String(scrubRangeValue(value, -100, 1000))); spacingScrub.title = `자간 ${value}% · 드래그하거나 화살표 키로 조절`; }
+        else { leadingScrub.setAttribute('aria-valuenow', String(scrubRangeValue(value, 50, 400))); leadingScrub.title = `줄 간격 ${value}% · 드래그하거나 화살표 키로 조절`; }
       }
     });
     input.addEventListener('change', () => {
       if (!input.value || !Number.isFinite(input.valueAsNumber) || input.valueAsNumber < min || input.valueAsNumber > max) refresh();
     });
   });
+  sizePreset.addEventListener('change', () => { if (sizePreset.value) { size.value = sizePreset.value; sizePreset.value = ''; size.dispatchEvent(new Event('input', { bubbles:true })); finishStyleHistory(); } });
+  [[spacingScrub, spacing, 'letterSpacingPercent', -100, 1000], [leadingScrub, leading, 'lineHeight', 50, 400]].forEach(([scrub, input, property, min, max]) => {
+    let dragStart = null;
+    const setValue = value => {
+      const next = scrubRangeValue(value, min, max);
+      scrub.setAttribute('aria-valuenow', String(next));
+      input.value = String(next);
+      input.dispatchEvent(new Event('input', { bubbles:true }));
+    };
+    scrub.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      finishStyleHistory(); activeScrub = scrub;
+      dragStart = { x:event.clientX, value:Number(scrub.getAttribute('aria-valuenow')) };
+      scrub.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+    });
+    scrub.addEventListener('pointermove', event => { if (activeScrub === scrub && dragStart) setValue(dragStart.value + Math.round((event.clientX - dragStart.x) * (event.shiftKey ? 0.1 : 1))); });
+    const finish = () => { if (activeScrub === scrub) { activeScrub = null; dragStart = null; finishStyleHistory(); } };
+    scrub.addEventListener('pointerup', finish); scrub.addEventListener('pointercancel', finish); scrub.addEventListener('lostpointercapture', finish); scrub.addEventListener('blur', finish);
+    scrub.addEventListener('keydown', event => {
+      const current = Number(scrub.getAttribute('aria-valuenow'));
+      const step = event.shiftKey ? 10 : 1;
+      let next = current;
+      if (['ArrowLeft','ArrowDown'].includes(event.key)) next -= step;
+      else if (['ArrowRight','ArrowUp'].includes(event.key)) next += step;
+      else if (event.key === 'PageDown') next -= 10;
+      else if (event.key === 'PageUp') next += 10;
+      else if (event.key === 'Home') next = min;
+      else if (event.key === 'End') next = max;
+      else return;
+      event.preventDefault();
+      if (activeScrub !== scrub) { finishStyleHistory(); activeScrub = scrub; }
+      setValue(next);
+    });
+    scrub.addEventListener('keyup', finish);
+  });
   weight.addEventListener('change', () => update('fontWeight', weight.value));
   alignment.querySelectorAll('[data-align-value]').forEach(button => button.addEventListener('click', () => { update('textAlign', button.dataset.alignValue); finishStyleHistory(); refresh(); }));
   panel.querySelector('[data-text-bold]').addEventListener('click', () => { const next = Number(getComputedStyle(active).fontWeight) >= 600 ? '400' : '700'; update('fontWeight', familyWeights[effectiveFontFamily(saved[active.dataset.textStyleId]?.fontFamily, defaults.get(active).family)]?.includes(next) === false ? '400' : next); finishStyleHistory(); refresh(); });
+  panel.querySelector('[data-text-italic]').addEventListener('click', () => { update('fontStyle', getComputedStyle(active).fontStyle === 'italic' ? 'normal' : 'italic'); finishStyleHistory(); refresh(); });
+  [['[data-text-underline]','underline'],['[data-text-strike]','line-through']].forEach(([selector,line]) => panel.querySelector(selector).addEventListener('click', () => { const current = decorationLines(getComputedStyle(active).textDecorationLine || getComputedStyle(active).textDecoration).split(' ').filter(Boolean); const next = current.includes(line) ? current.filter(value => value !== line) : [...current,line]; update('textDecorationLine', next.join(' ') || 'none'); finishStyleHistory(); refresh(); }));
+  panel.querySelector('[data-reset-text-style]').addEventListener('click', () => { if (!active) return; const id = active.dataset.textStyleId; if (!pendingStyleHistory) pendingStyleHistory = { node:active, id, hadSaved:Object.hasOwn(saved,id), before:{ ...(saved[id] || {}) } }; saved[id] = { ...(saved[id] || {}) }; for (const property of typographyProperties) delete saved[id][property]; if (!Object.keys(saved[id]).length) delete saved[id]; apply(active,saved[id]); persist(); finishStyleHistory(); refresh(); closeMenu(); });
   color.addEventListener('input', () => { hex.value = color.value; hex.setCustomValidity(''); update('color', color.value); });
   hex.addEventListener('input', () => {
     const value = hex.value.startsWith('#') ? hex.value : '#' + hex.value;

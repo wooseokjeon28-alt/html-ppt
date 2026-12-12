@@ -11,7 +11,7 @@
   } catch { /* Keep editing available when browser storage is unavailable. */ }
 
   const style = document.createElement('style');
-  style.textContent = '.background-style-open{position:fixed;z-index:52;height:30px;padding:4px 9px;border:1px solid #ffffff40;border-radius:5px;background:#191919;color:#e2e8df;font:11px/1.2 Nanum,sans-serif;cursor:pointer}.background-style-panel{width:min(250px,calc(100vw - 16px));padding:5px 8px;display:flex;align-items:center;gap:7px}.background-style-panel header{display:flex;align-items:center;margin:0;gap:4px;white-space:nowrap}.background-style-panel header strong,.background-style-panel footer{display:none}.background-style-panel .background-style-row{display:flex;align-items:center;gap:5px;white-space:nowrap}.background-style-panel .background-style-label{display:none}.background-style-panel .text-style-color{display:flex;align-items:center;gap:5px}.background-style-panel .text-style-color input[type=color]{width:34px;height:30px}.background-style-panel .text-style-color input[type=text]{width:90px;min-width:0;height:30px}.background-style-panel[hidden],.background-style-panel [hidden]{display:none!important}@media print{.background-style-open,.background-style-panel{display:none!important}}';
+  style.textContent = '.background-style-open{position:fixed;z-index:52;height:30px;padding:4px 9px;border:1px solid #ffffff40;border-radius:5px;background:#191919;color:#e2e8df;font:11px/1.2 Nanum,sans-serif;cursor:pointer}.background-style-panel{box-sizing:border-box;width:min(254px,calc(100vw - 16px));max-width:254px;padding:10px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:7px}.background-style-panel header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin:0;gap:8px}.background-style-panel .background-style-row{grid-column:1/-1;display:grid;gap:4px;margin:0;white-space:nowrap}.background-style-panel .background-style-label{display:block!important;color:#c1cbd0;font-size:11px}.background-style-panel .text-style-color{display:grid;grid-template-columns:36px minmax(0,1fr) 26px;align-items:center;gap:6px;min-width:0}.background-style-panel .text-style-color input[type=color]{grid-column:1;grid-row:1;width:36px;height:32px}.background-style-panel .text-style-color input[type=text]{grid-column:2;grid-row:1;width:auto;min-width:0;height:32px;box-sizing:border-box}.background-style-panel .background-reset-icon{grid-column:3;grid-row:1}.background-style-panel footer{grid-column:1/-1;display:flex;align-items:center;min-height:15px}.background-style-panel[hidden],.background-style-panel [hidden]{display:none!important}@media print{.background-style-open,.background-style-panel{display:none!important}}';
   document.head.append(style);
   const button = document.createElement('button');
   button.id = 'background-style-open';
@@ -25,7 +25,7 @@
   panel.className = 'text-style-panel background-style-panel';
   panel.hidden = true;
   panel.setAttribute('aria-label', '현재 페이지 배경색 편집');
-  panel.innerHTML = '<header data-panel-grip><div class="editor-panel-heading"><strong>배경</strong><span data-background-title>페이지 배경색</span></div><button type="button" data-background-close aria-label="닫기">✕</button></header><label class="background-style-row"><span class="background-style-label">Canvas color</span><span class="text-style-color"><input type="color" data-background-color aria-label="Canvas color 선택"><input type="text" id="background-style-hex" data-background-hex maxlength="7" spellcheck="false" aria-label="Canvas color HEX"></span></label><label class="background-style-row" data-workspace-row hidden><span class="background-style-label">Background color</span><span class="text-style-color"><input type="color" data-workspace-color aria-label="Background color 선택"><input type="text" data-workspace-hex maxlength="7" spellcheck="false" aria-label="Background color HEX"></span></label><footer><output aria-live="polite"></output></footer>';
+  panel.innerHTML = '<header data-panel-grip><div class="editor-panel-heading"><strong>배경</strong><span data-background-title>페이지 색상</span></div><button type="button" data-background-close aria-label="닫기">×</button></header><label class="background-style-row"><span class="background-style-label">페이지 색상</span><span class="text-style-color"><input type="color" data-background-color aria-label="페이지 색상 선택"><input type="text" id="background-style-hex" data-background-hex maxlength="7" spellcheck="false" aria-label="페이지 색상 HEX"></span></label><button type="button" data-background-reset-page>페이지 색상 초기화</button><button type="button" data-background-apply-all>모든 페이지에 적용</button><label class="background-style-row" data-workspace-row hidden><span class="background-style-label">작업공간 색상</span><span class="text-style-color"><input type="color" data-workspace-color aria-label="작업공간 색상 선택"><input type="text" data-workspace-hex maxlength="7" spellcheck="false" aria-label="작업공간 색상 HEX"></span></label><button type="button" data-background-reset-workspace hidden>작업공간 색상 초기화</button><footer><output aria-live="polite"></output></footer>';
   document.body.append(panel);
   window.naiFloatingPanels?.register(panel, 'background');
   const originalColors = new Map([...document.querySelectorAll('.page .slide')].map(slide => [slide, slide.style.backgroundColor]));
@@ -38,6 +38,18 @@
   const workspaceColor = panel.querySelector('[data-workspace-color]');
   const workspaceHex = panel.querySelector('[data-workspace-hex]');
   const workspaceRow = panel.querySelector('[data-workspace-row]');
+  const resetPageButton = panel.querySelector('[data-background-reset-page]');
+  const resetWorkspaceButton = panel.querySelector('[data-background-reset-workspace]');
+  const applyAllButton = panel.querySelector('[data-background-apply-all]');
+  for (const [button, label] of [[resetPageButton,'페이지 색상 초기화'],[resetWorkspaceButton,'작업공간 색상 초기화']]) {
+    button.classList.add('background-reset-icon');
+    button.textContent = '↺';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+  hex.after(resetPageButton);
+  workspaceHex.after(resetWorkspaceButton);
+  panel.insertBefore(applyAllButton, panel.querySelector('footer'));
   let workspaceBackground = null;
   try {
     const value = localStorage.getItem(workspaceKey);
@@ -59,7 +71,7 @@
       workspaceChip.hidden = !workspaceMode;
       buttonLabel.textContent = workspaceMode ? '' : '배경';
       if (workspaceMode) {
-        button.setAttribute('aria-label', 'Canvas color 및 Background color');
+        button.setAttribute('aria-label', '페이지 색상 및 작업공간 색상');
         button.title = tooltipValues();
       } else {
         button.setAttribute('aria-label', '현재 페이지 배경색');
@@ -104,8 +116,11 @@
     if (workspaceMode) window.naiLayoutEditor?.selectNodes?.([]);
     active = { slide, id: scopeOf(slide) };
     workspaceRow.hidden = !workspaceMode;
+    resetWorkspaceButton.hidden = !workspaceMode;
+    applyAllButton.disabled = document.querySelectorAll('.page .slide').length < 2;
+    applyAllButton.title = applyAllButton.disabled ? '페이지가 두 개 이상일 때 사용할 수 있습니다' : '현재 페이지 색상을 모든 페이지에 적용합니다';
     panel.classList.toggle('background-style-workspace', workspaceMode);
-    panel.querySelector('[data-background-title]').textContent = workspaceMode ? '' : slide.closest('.page').dataset.title || '페이지 배경색';
+    panel.querySelector('[data-background-title]').textContent = workspaceMode ? '' : slide.closest('.page').dataset.title || '페이지 색상';
     const current = saved[active.id] || getComputedStyle(slide).backgroundColor;
     const rgb = current.match(/[\d.]+/g)?.slice(0, 3).map(value => Math.round(Number(value)).toString(16).padStart(2, '0'));
     const value = validColor(current) ? current : rgb?.length === 3 ? `#${rgb.join('')}` : '#ffffff';
@@ -141,7 +156,7 @@
     const current = pageValue || (slide && (saved[scopeOf(slide)] || getComputedStyle(slide).backgroundColor));
     const rgb = current?.match(/[\d.]+/g)?.slice(0, 3).map(value => Math.round(Number(value)).toString(16).padStart(2, '0'));
     const canvas = validColor(current) ? current : rgb?.length === 3 ? `#${rgb.join('')}` : '#ffffff';
-    return `Canvas color: ${canvas}\nBackground color: ${workspaceBackground || 'default gradient'}`;
+    return `페이지 색상: ${canvas}\n작업공간 색상: ${workspaceBackground || '기본 그라데이션'}`;
   }
   function beginEdit() {
     if (!active || (editSession?.id === active.id && editSession.slide === active.slide)) return;
@@ -206,6 +221,70 @@
     } catch { status.textContent = '현재 탭에서만 유지'; }
   }
 
+  function restoreAllPages(savedState, inlineState) {
+    saved = Object.assign(Object.create(null), savedState);
+    for (const slide of document.querySelectorAll('.page .slide')) {
+      if (inlineState.has(slide)) slide.style.backgroundColor = inlineState.get(slide);
+      else slide.style.backgroundColor = saved[scopeOf(slide)] || originalColors.get(slide) || '';
+    }
+    persist();
+    updateChip();
+  }
+
+  function applyToAllPages() {
+    if (!active || document.querySelectorAll('.page .slide').length < 2) return;
+    finishEdit();
+    window.naiEditHistory?.breakCoalescing?.();
+    const slides = [...document.querySelectorAll('.page .slide')];
+    const beforeSaved = { ...saved }, beforeInline = new Map(slides.map(slide => [slide, slide.style.backgroundColor]));
+    const value = color.value;
+    if (!validColor(value)) return;
+    for (const slide of slides) {
+      const id = scopeOf(slide);
+      saved[id] = value;
+      slide.style.backgroundColor = value;
+    }
+    const afterSaved = { ...saved }, afterInline = new Map(slides.map(slide => [slide, slide.style.backgroundColor]));
+    persist();
+    status.textContent = '모든 페이지에 적용했습니다';
+    window.naiEditHistory?.record({ undo: () => restoreAllPages(beforeSaved, beforeInline), redo: () => restoreAllPages(afterSaved, afterInline) });
+    updateChip(value);
+  }
+
+  function resetPageColor() {
+    if (!active) return;
+    finishEdit();
+    const beforeSaved = Object.hasOwn(saved, active.id) ? saved[active.id] : undefined;
+    const beforeInline = active.slide.style.backgroundColor;
+    const afterInline = originalColors.get(active.slide) || '';
+    if (beforeSaved === undefined && beforeInline === afterInline) return;
+    delete saved[active.id];
+    active.slide.style.backgroundColor = afterInline;
+    color.value = hex.value = colorToHex(getComputedStyle(active.slide).backgroundColor);
+    persist();
+    status.textContent = '페이지 색상을 초기화했습니다';
+    const edit = { ...active };
+    window.naiEditHistory?.record({ undo: () => restore(edit, beforeSaved, beforeInline), redo: () => restore(edit, undefined, afterInline) });
+    updateChip(color.value);
+  }
+
+  function resetWorkspaceColor() {
+    workspaceBackground = null;
+    document.querySelector('.document-canvas')?.style.removeProperty('--editor-workspace-background');
+    try { localStorage.removeItem(workspaceKey); status.textContent = '작업공간 색상을 초기화했습니다'; }
+    catch { status.textContent = '현재 탭에서만 유지'; }
+    workspaceColor.value = workspaceHex.value = '#171c20';
+    workspaceChip.style.backgroundColor = 'transparent';
+    workspaceChip.style.backgroundImage = 'radial-gradient(ellipse at 50% 45%,#252c31 0%,#171c20 68%,#13171a 100%)';
+    button.title = tooltipValues();
+  }
+
+  function colorToHex(value) {
+    if (validColor(value)) return value;
+    const rgb = value.match(/[\d.]+/g)?.slice(0, 3).map(channel => Math.round(Number(channel)).toString(16).padStart(2, '0'));
+    return rgb?.length === 3 ? `#${rgb.join('')}` : '#ffffff';
+  }
+
   const pages = document.querySelectorAll('.page');
   pages.forEach(page => {
     const slide = page.querySelector('.slide');
@@ -216,6 +295,9 @@
   updateChip();
   button.addEventListener('click', open);
   panel.querySelector('[data-background-close]').addEventListener('click', close);
+  resetPageButton.addEventListener('click', resetPageColor);
+  resetWorkspaceButton.addEventListener('click', resetWorkspaceColor);
+  applyAllButton.addEventListener('click', applyToAllPages);
   [color, hex].forEach(input => {
     input.addEventListener('focus', beginEdit);
     input.addEventListener('pointerdown', beginEdit);

@@ -39,6 +39,10 @@
     if (Number.isInteger(style?.stackOrder) && style.stackOrder >= 0 && style.stackOrder <= 10000) result.stackOrder = style.stackOrder;
     if (/^#[\da-f]{6}$/i.test(style?.shapeFill || '')) result.shapeFill = style.shapeFill;
     if (/^#[\da-f]{6}$/i.test(style?.shapeBorder || '')) result.shapeBorder = style.shapeBorder;
+    for (const field of ['shapeFillNone', 'shapeStrokeNone']) if (style?.[field] === true) result[field] = true;
+    for (const field of ['shapeFillOpacity', 'shapeStrokeOpacity']) { const value = Number(style?.[field]); if (Number.isFinite(value) && value >= 0 && value <= 1) result[field] = value; }
+    const strokeWidth = Number(style?.shapeStrokeWidth); if (Number.isFinite(strokeWidth) && strokeWidth >= 0 && strokeWidth <= 300) result.shapeStrokeWidth = strokeWidth;
+    if (['solid', 'dashed', 'dotted'].includes(style?.shapeStrokeStyle)) result.shapeStrokeStyle = style.shapeStrokeStyle;
     for (const corner of radiusCorners) if (validRadius(style?.[`shapeRadius${corner}`])) result[`shapeRadius${corner}`] = String(style[`shapeRadius${corner}`]).trim();
     if (style?.shapeDeleted === true) result.shapeDeleted = true;
     if (style?.deleted === true) result.deleted = true;
@@ -61,6 +65,30 @@
     } else node.style[name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = value || '';
   }
 
+  function colorWithOpacity(value, opacity) {
+    if (opacity === undefined || opacity >= 1) return value;
+    const hex = /^#([\da-f]{6})$/i.exec(value || '');
+    if (hex) return `rgba(${parseInt(hex[1].slice(0,2),16)}, ${parseInt(hex[1].slice(2,4),16)}, ${parseInt(hex[1].slice(4,6),16)}, ${opacity})`;
+    const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(value || '');
+    return rgb ? `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${opacity})` : value;
+  }
+
+  // Native shapes use a 100 × 100 viewBox. Measure each edge in display pixels
+  // so horizontal and vertical scaling do not change the requested inset.
+  function roundedPolygonPath(kind, radius, width, height) {
+    const points = kind === 'triangle' ? [[50,0],[100,100],[0,100]]
+      : [[50,0],[61,34],[100,36],[68,58],[78,100],[50,75],[20,100],[32,58],[0,36],[39,34]];
+    const corners = points.map(([x,y],i) => {
+      function toward([u,v]) {
+        const length = Math.hypot((u-x)*width/100,(v-y)*height/100);
+        const t = Math.min(.5,radius/length);
+        return [x+(u-x)*t,y+(v-y)*t].map(n=>+n.toFixed(4)).join(' ');
+      }
+      const a=toward(points[(i+points.length-1)%points.length]), b=toward(points[(i+1)%points.length]);
+      return (i?'L':'M')+a+' Q'+x+' '+y+' '+b;
+    });
+    return corners.join(' ')+' Z';
+  }
   function paint(entry, style) {
     if (!entry) return;
     entry.node.style.visibility = style.deleted ? 'hidden' : entry.originalVisibility;
@@ -101,8 +129,24 @@
       entry.node.style.scale=style.shapeSize?String(iconScale(style.shapeSize,entry.baseIconSize)):entry.originalScale;
     } else if (entry.icon) entry.node.style.scale = style.iconSize ? String(iconScale(style.iconSize, entry.baseIconSize)) : entry.originalScale;
     if (entry.shape) {
-      if(entry.vectorShape){const fill=style.shapeDeleted?'transparent':style.shapeFill||entry.originalShapeFill,stroke=style.shapeDeleted?'transparent':style.shapeBorder||entry.originalShapeBorder;entry.node.setAttribute('fill',fill);entry.node.setAttribute('stroke',stroke);entry.node.style.fill=fill;entry.node.style.stroke=stroke;}
-      else {entry.node.style.backgroundColor = style.shapeDeleted ? 'transparent' : style.shapeFill || entry.originalBackgroundColor;entry.node.style.borderColor = style.shapeDeleted ? 'transparent' : style.shapeBorder || entry.originalBorderColor;}
+      const fill = style.shapeDeleted || style.shapeFillNone ? 'transparent' : style.shapeFill || (entry.vectorShape ? entry.originalShapeFill : entry.originalBackgroundColor) || entry.defaultShapeFill;
+      const stroke = style.shapeDeleted || style.shapeStrokeNone ? 'transparent' : style.shapeBorder || (entry.vectorShape ? entry.originalShapeBorder : entry.originalBorderColor) || entry.defaultShapeBorder;
+      if(entry.vectorShape){
+        entry.node.style.fill=fill;
+        entry.node.style.stroke=stroke;
+        entry.node.style.fillOpacity=style.shapeFillOpacity===undefined?(entry.originalFillOpacity||''):String(style.shapeFillOpacity);
+        entry.node.style.strokeOpacity=style.shapeStrokeOpacity===undefined?(entry.originalStrokeOpacity||''):String(style.shapeStrokeOpacity);
+        entry.node.style.strokeWidth=style.shapeStrokeWidth===undefined?(entry.originalStrokeWidthStyle||''):`${style.shapeStrokeWidth}px`;
+        entry.node.style.strokeDasharray=style.shapeStrokeStyle===undefined?(entry.originalStrokeDasharray||''):style.shapeStrokeStyle==='solid'?'none':style.shapeStrokeStyle==='dashed'?'6 4':'1 3';
+        entry.node.style.strokeLinecap=style.shapeStrokeStyle===undefined?(entry.originalStrokeLinecap||''):style.shapeStrokeStyle==='dotted'?'round':'';
+        for(const paintNode of entry.shapePaintNodes||[]){const {node,original}=paintNode;node.style.fill=style.shapeFillNone||style.shapeDeleted?'transparent':style.shapeFill||original.fill||'';node.style.stroke=style.shapeStrokeNone||style.shapeDeleted?'transparent':style.shapeBorder||original.stroke||'';node.style.fillOpacity=style.shapeFillOpacity===undefined?(original.fillOpacity||''):String(style.shapeFillOpacity);node.style.strokeOpacity=style.shapeStrokeOpacity===undefined?(original.strokeOpacity||''):String(style.shapeStrokeOpacity);node.style.strokeWidth=style.shapeStrokeWidth===undefined?(original.strokeWidth||''):`${style.shapeStrokeWidth}px`;node.style.strokeDasharray=style.shapeStrokeStyle===undefined?(original.strokeDasharray||''):style.shapeStrokeStyle==='solid'?'none':style.shapeStrokeStyle==='dashed'?'6 4':'1 3';node.style.strokeLinecap=style.shapeStrokeStyle===undefined?(original.strokeLinecap||''):style.shapeStrokeStyle==='dotted'?'round':'';}
+      } else {
+        entry.node.style.backgroundColor = colorWithOpacity(fill, style.shapeFillOpacity);
+        entry.node.style.borderColor = colorWithOpacity(stroke, style.shapeStrokeOpacity);
+        entry.node.style.borderWidth=style.shapeStrokeWidth===undefined?(entry.originalBorderWidth||''):`${style.shapeStrokeWidth}px`;
+        entry.node.style.borderStyle=style.shapeStrokeStyle===undefined?(entry.originalBorderStyle||''):style.shapeStrokeStyle==='solid'?'solid':style.shapeStrokeStyle==='dashed'?'dashed':'dotted';
+        entry.node.style.boxSizing=style.shapeStrokeWidth===undefined?(entry.originalBoxSizing||''):'border-box';
+      }
     }
     if (entry.radiusShape) {
       const radii = radiusCorners.map((corner, index) => style[`shapeRadius${corner}`] || entry.radiusSource()[index]);
@@ -111,7 +155,12 @@
         return `${pairs.map(pair => pair[0]).join(' ')} / ${pairs.map(pair => pair[1] || pair[0]).join(' ')}`;
       };
       const overridden = radiusCorners.some(corner => style[`shapeRadius${corner}`]);
-      if (!entry.vectorRectangle) {
+      if (entry.polygon) {
+        const {kind,path,original}=entry.polygon, css=getComputedStyle(entry.node);
+        const radius=parseFloat(style.shapeRadiusTL);
+        const sharp=kind==='triangle'?'M50 0 100 100H0Z':'M50 0 61 34 100 36 68 58 78 100 50 75 20 100 32 58 0 36 39 34Z';
+        path.setAttribute('d',!overridden?original:radius>0?roundedPolygonPath(kind,radius,parseFloat(css.width)||100,parseFloat(css.height)||100):sharp);
+      } else if (!entry.vectorRectangle) {
         if (overridden) entry.node.style.borderRadius = shorthand(radii);
         else {
           entry.node.style.borderRadius = entry.originalBorderRadius;
@@ -133,17 +182,21 @@
         if (child === entry.originalShapeChild && child.tagName.toLowerCase() === 'rect') {
           const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
           for (const name of ['fill','stroke','stroke-width','vector-effect','class','data-editor-id']) if (child.hasAttribute(name)) path.setAttribute(name, child.getAttribute(name));
-          path.style.cssText = child.style.cssText;
           svg.replaceChild(path, child);
           entry.svgRectanglePath = true;
         }
-        if (svg.firstElementChild?.tagName.toLowerCase() === 'path') svg.firstElementChild.setAttribute('d', d);
+        const visible = svg.firstElementChild;
+        if (visible?.tagName.toLowerCase() === 'path') {
+          // The source rect retains the paint state while its rounded path is visible.
+          if (entry.originalShapeChild?.tagName.toLowerCase() === 'rect') visible.style.cssText = entry.originalShapeChild.style.cssText;
+          visible.setAttribute('d', d);
+        }
         svg.style.borderRadius = shorthand(radii);
       } else entry.node.style.borderRadius = entry.originalBorderRadius;
     }
   }
 
-  window.naiLayoutStyleState = { clean, paint, iconScale, textResizeOffsets, validRadius, radiusPixels, roundedRectPath };
+  window.naiLayoutStyleState = { clean, paint, iconScale, textResizeOffsets, validRadius, radiusPixels, roundedRectPath, roundedPolygonPath };
   console.assert(clean({ x: Infinity, y: 12, iconSize: 301 }).x === undefined && clean({ x: 4, iconSize: 28 }).iconSize === 28, 'Layout style range normalization');
   console.assert(iconScale(56, 28) === 2 && iconScale(28, 0) === 1, 'Icon handle preserves uniform scale');
 })();
