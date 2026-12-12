@@ -1,0 +1,8 @@
+.venv/
+.workspace/
+__pycache__/
+*.py[cod]
+*.log
+.DS_Store
+._*
+*.nai-korea-2027-review-edits.json

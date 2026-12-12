@@ -1,0 +1,89 @@
+*{box-sizing:border-box}body{margin:0;background:#f3f4f2;color:#1c201d;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.list-shell{max-width:880px;margin:10vh auto;padding:0 28px}.list-shell header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #d6d9d4;padding-bottom:18px}.list-shell h1{font-size:26px;font-weight:600;margin:0}.import-button,.workspace-bar button{background:#202522;color:#fff;border:0;border-radius:6px;padding:10px 14px;cursor:pointer}.import-button input{display:none}#documents{list-style:none;padding:0;margin:14px 0 34px}#documents li{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e1e3df;padding:16px 4px}#documents a{color:inherit;text-decoration:none;font-weight:550}#documents a:hover{text-decoration:underline}time{font-size:12px;color:#717771}.example-link{color:#555}.editor-shell{height:100vh;display:flex;flex-direction:column;overflow:hidden}.workspace-bar{height:56px;flex:none;display:flex;align-items:center;gap:16px;padding:0 20px;background:#202522;color:#f6f7f4}.workspace-bar>a{color:inherit;text-decoration:none}.workspace-bar input{min-width:120px;width:min(520px,55vw);padding:8px 10px;border:1px solid #626963;border-radius:4px;background:#2a302c;color:inherit;font:inherit}.workspace-bar button:disabled{opacity:.45;cursor:default}.workspace-bar #save-status{font-size:12px;color:#c3c9c3}#document-frame{border:0;flex:1;min-height:0;width:100%;background:#f3f4f2}
+.editor-content{display:flex;flex:1;min-height:0;min-width:0}#document-frame{min-width:0}.comments-panel{width:350px;max-width:42vw;flex:none;display:flex;flex-direction:column;min-height:0;background:#fff;border-left:1px solid #d9ddd8;color:#202520}.comments-panel[hidden],.comment-compose[hidden]{display:none}.comments-panel>header{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid #e6e8e4}.comments-panel h2{margin:0;font-size:16px;font-weight:600}.comments-panel button{font:inherit;cursor:pointer}.comments-panel>header button,.comment-resolve{border:1px solid #d9ddd8;border-radius:5px;background:#fff;color:#303630;padding:6px 9px}.comment-compose{padding:14px 16px;border-bottom:1px solid #e6e8e4}.comment-compose>p{margin:0 0 9px;color:#6b716b;font-size:12px}.comment-compose label{display:block;margin-bottom:5px;font-size:12px;font-weight:600}.comment-compose textarea{display:block;width:100%;resize:vertical;min-height:92px;max-height:240px;padding:9px;border:1px solid #cfd4ce;border-radius:6px;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202520}.comment-compose>div{display:flex;justify-content:flex-end;gap:8px;margin-top:9px}.comment-compose>div button{border:0;border-radius:5px;padding:8px 11px;background:#202522;color:white}.comment-compose>div #comment-cancel,.comment-compose>div #comment-copy{background:#f0f2ef;color:#303630}.comment-compose button:disabled{opacity:.45}.comment-status{min-height:18px;margin:8px 14px;color:#687068;font-size:12px}.comment-list{list-style:none;overflow:auto;overscroll-behavior:contain;flex:1;min-height:0;margin:0;padding:4px 14px}.comment-card{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #eceeeb}.comment-open{display:flex;align-items:flex-start;gap:10px;flex:1;min-width:0;border:0;background:transparent;text-align:left;color:inherit;padding:0}.comment-open img{width:82px;height:58px;flex:none;object-fit:contain;border:1px solid #e1e4df;border-radius:4px;background:#f4f5f2}.comment-details{display:flex;flex-direction:column;gap:3px;min-width:0}.comment-details small{font-size:10px;color:#697069}.comment-snippet{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;font-size:12px}.comment-text{overflow-wrap:anywhere;font-size:12px;color:#252a25}.comment-resolve{flex:none;font-size:11px!important;padding:5px 7px!important}.comments-panel{overflow:hidden}
+.workspace-bar #dirty-status{font-size:11px;color:#f3c681;white-space:nowrap}
+.workspace-bar{gap:10px;padding:0 14px;min-width:0}.workspace-bar>a{flex:none;white-space:nowrap}.workspace-bar #document-title{width:min(32vw,400px);max-width:400px;min-width:120px;flex:1}.workspace-bar #dirty-status{max-width:105px;overflow:hidden;text-overflow:ellipsis}.export-controls{display:flex;align-items:center;gap:6px;flex:none}.export-controls select{width:136px;min-width:0;border:1px solid #626963;border-radius:4px;background:#2a302c;color:inherit;padding:7px 5px;font:12px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.export-controls #export-button{white-space:nowrap;padding:9px 10px}.workspace-bar #export-status{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f3c681;font-size:11px}.workspace-bar #comments-toggle{white-space:nowrap}
+.workspace-bar button{flex:none;white-space:nowrap}.workspace-bar #save-status{flex:1;min-width:0;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#title-conflict{max-width:calc(100vw - 32px);width:420px;padding:22px;border:1px solid #d8ddd7;border-radius:10px;color:#202520;box-shadow:0 14px 48px #0003}#title-conflict::backdrop{background:#1118}#title-conflict h2{margin:0 0 8px;font-size:18px}#title-conflict p{margin:8px 0 0;color:#687068;font-size:13px}#title-conflict strong{display:block;margin-top:3px;color:#202520;font-weight:600;overflow-wrap:anywhere}#title-conflict footer{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}#title-conflict button{border:1px solid #d4d9d3;border-radius:5px;background:#fff;color:#263026;padding:8px 10px;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}#title-conflict [data-title-choice="local"]{background:#202522;border-color:#202522;color:#fff}
+.comments-panel{position:fixed;z-index:10000;right:14px;top:68px;bottom:14px;width:min(350px,calc(100vw - 28px));max-width:none;box-shadow:0 8px 30px #0003}.comment-compose{position:fixed;z-index:10001;width:min(388px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:14px 16px;border:1px solid #d9ddd8;border-radius:10px;background:#fff;color:#202520;box-shadow:0 12px 40px #0004}.comment-compose>p{overflow-wrap:anywhere}.comment-compose textarea{min-height:120px;max-height:min(420px,55vh);resize:vertical}.comment-compose>div{position:sticky;bottom:-14px;padding:8px 0 0;background:#fff}.comment-status{position:fixed;z-index:10002;left:50%;bottom:104px;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:6px 12px;border-radius:7px;background:#202522;color:#fff;box-shadow:0 3px 14px #0003;pointer-events:none;white-space:normal;overflow-wrap:anywhere}.comment-status:has(>[data-status-kind="quiet"]){position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;box-shadow:none}.comment-status:empty{display:none}.comment-list{padding:4px 14px 16px}.comment-history{padding:12px 0;border-top:1px solid #e1e4df}.comment-history summary{cursor:pointer;color:#555d56;font-size:13px}.comment-history[open] .comment-list{padding-left:0;padding-right:0}.comment-card{align-items:flex-start}.comment-card .comment-resolve{flex:none;border:1px solid #d9ddd8;border-radius:5px;background:#fff;color:#303630;padding:5px 7px;font-size:11px}.comment-card .comment-open{cursor:pointer}.comment-resolve:hover{background:#f2f4f1}
+/* Open-document chrome only. */
+.editor-shell{background:#171b1e;color:#e9ecee}
+.editor-shell .workspace-bar{height:56px;gap:12px;padding:0 18px;background:#171b1e;border-bottom:1px solid #30383d}
+.editor-shell .workspace-back{width:28px;height:34px;display:flex;align-items:center;justify-content:center;flex:none;color:#e7ebed;border-radius:6px}
+.editor-shell .workspace-back:hover{background:#293137}
+.editor-shell .workspace-back svg,.editor-shell .menu-toggle svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.editor-shell #document-title{width:min(30vw,370px);min-width:100px;max-width:370px;flex:0 1 auto;padding:6px 8px;border:1px solid transparent;border-radius:5px;background:transparent;color:#f0f2f3;font-size:16px;font-weight:600}
+.editor-shell #document-title:hover,.editor-shell #document-title:focus{border-color:#48535a;background:#20272c;outline:none}
+.editor-shell #dirty-status{max-width:120px;color:#e8b36c;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.editor-shell .workspace-bar .save-button{border-radius:6px;background:#252d32;color:#e9edef;padding:9px 15px}
+.editor-shell .workspace-bar .save-button:not(:disabled):hover{background:#313c42}
+.editor-shell #save-status{flex:0 1 auto;max-width:180px;min-width:52px;color:#bdc7cb;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.editor-shell #save-status:empty{display:none}
+.editor-shell .workspace-bar .request-button{border-radius:7px;background:#28658a;color:#fff;padding:9px 15px;font-weight:600}
+.editor-shell .workspace-bar .request-button:hover{background:#317ba7}
+.editor-shell .workspace-bar .presentation-button{border:1px solid #49555c;border-radius:7px;background:#252d32;color:#e9edef;padding:8px 10px;font-size:12px}
+.editor-shell .workspace-bar .presentation-button:hover{background:#303a40}
+.editor-shell .presentation-status{position:fixed;z-index:10020;top:64px;right:18px;display:flex;align-items:center;gap:9px;max-width:min(480px,calc(100vw - 36px));padding:9px 12px;border:1px solid #806147;border-radius:8px;background:#30261e;color:#ffd3a7;box-shadow:0 8px 24px #0006}
+.editor-shell .presentation-status[hidden]{display:none}
+.editor-shell .presentation-status p{margin:0;font-size:12px;line-height:1.4}
+.editor-shell .presentation-status button{flex:none;border:1px solid #78624f;border-radius:6px;background:#443426;color:#ffdfc1;padding:7px 9px;font-size:12px}
+.editor-shell .presentation-status #presentation-window{background:#a96c36;border-color:#bd895b;color:#fff;font-weight:600}
+.editor-shell.presentation-window-mode{display:block;height:100vh;overflow:hidden;background:#000}
+.editor-shell.presentation-window-mode>.workspace-bar,.editor-shell.presentation-window-mode>.comments-panel,.editor-shell.presentation-window-mode>.comment-compose,.editor-shell.presentation-window-mode>.comment-status,.editor-shell.presentation-window-mode>#title-conflict{display:none!important}
+.editor-shell.presentation-window-mode>.editor-content{position:static;display:block;width:100vw;height:100vh;min-height:100vh}
+.editor-shell.presentation-window-mode #document-frame{position:fixed;inset:0;z-index:10000;width:100vw;height:100vh;min-height:100vh;border:0}
+.editor-shell .editor-menu-wrap{position:relative;flex:none}
+.editor-shell .workspace-bar .menu-toggle{width:40px;height:40px;padding:0;border:1px solid transparent;border-radius:7px;background:#252d32;color:#e9edef;display:grid;place-items:center}
+.editor-shell .workspace-bar .menu-toggle:hover,.editor-shell .workspace-bar .menu-toggle[aria-expanded="true"]{background:#303a40}
+.editor-shell .editor-menu[hidden]{display:none}
+.editor-shell .editor-menu{position:absolute;z-index:10010;right:0;top:47px;width:236px;padding:12px;border:1px solid #3d474d;border-radius:10px;background:#20272c;color:#e9edef;box-shadow:0 12px 34px #0009}
+.editor-shell .editor-menu label{display:block;margin:2px 2px 6px;color:#b7c1c6;font-size:11px}
+.editor-shell .editor-menu select,.editor-shell .editor-menu button{width:100%;height:38px;margin:0 0 7px;padding:0 10px;border:1px solid #424e55;border-radius:6px;background:#293238;color:#f0f3f4;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.editor-shell .editor-menu button{background:#2b6688;border-color:#2b6688;font-weight:600}
+.editor-shell .editor-menu #export-status{display:block;max-width:none;white-space:normal;color:#ffc17b;font-size:12px}
+.editor-shell #document-frame{background:#171b1e}
+.editor-shell .comments-panel{background:#20272c;border-color:#3a444a;color:#e7ecee}
+.editor-shell .comments-panel>header{border-color:#3a444a}
+.editor-shell .comments-panel>header button,.editor-shell .comment-resolve{border-color:#465158;background:#293238;color:#e3e9eb}
+.editor-shell .comment-card{border-color:#394349}
+.editor-shell .comment-history{border-color:#394349}
+.editor-shell .comment-history summary,.editor-shell .comment-card .comment-meta{color:#a8b4ba}
+.editor-shell .comment-snippet,.editor-shell .comment-text{color:#e0e6e8}
+.editor-shell .comment-open img{background:#171b1e;border-color:#414c52}
+.editor-shell .comment-status{background:#252d32;color:#f2f5f6}
+/* Restyle the outer comment UI scrollbars without changing page content. */
+.editor-shell :is(.comments-panel,.comment-list,.comment-compose){scrollbar-width:thin;scrollbar-color:#59646b transparent}
+.editor-shell :is(.comments-panel,.comment-list,.comment-compose)::-webkit-scrollbar{width:8px;height:8px}
+.editor-shell :is(.comments-panel,.comment-list,.comment-compose)::-webkit-scrollbar-track{background:transparent}
+.editor-shell :is(.comments-panel,.comment-list,.comment-compose)::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:8px;background:#59646b;background-clip:padding-box}
+.editor-shell :is(.comments-panel,.comment-list,.comment-compose)::-webkit-scrollbar-thumb:hover{background:#87949c;background-clip:padding-box}
+.editor-shell :is(.comments-panel,.comment-list,.comment-compose):focus-within{scrollbar-color:#87949c transparent}
+@media(forced-colors:active){.editor-shell :is(.comments-panel,.comment-list,.comment-compose){scrollbar-color:auto}.editor-shell :is(.comments-panel,.comment-list,.comment-compose)::-webkit-scrollbar-thumb{background:ButtonText;border:2px solid Canvas}}
+@media(max-width:1024px){.editor-shell .workspace-bar{gap:8px;padding:0 12px}.editor-shell #document-title{min-width:80px;font-size:14px}.editor-shell #dirty-status{max-width:90px}}
+.editor-shell .export-status{flex:none;max-width:180px;color:#ffc17b;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.editor-shell #dirty-status{display:none}.editor-shell #save{height:34px;padding:9px 15px;display:inline-flex;align-items:center;justify-content:center;gap:7px}.editor-shell #save-label{overflow:hidden;text-overflow:ellipsis}.editor-shell .save-icon{width:9px;height:9px;flex:none;border-radius:50%;background:#f3a744}.editor-shell #save.is-saved .save-icon{width:13px;height:13px;border-radius:0;background:transparent}.editor-shell #save.is-saved .save-icon:before{content:'✓';font-size:15px;color:#75877a}.editor-shell #save.is-saving .save-icon{width:12px;height:12px;border:2px solid #87918a;border-top-color:#fff;border-radius:50%;background:transparent;animation:save-spin .8s linear infinite}@keyframes save-spin{to{transform:rotate(360deg)}}.editor-shell #save.is-failed .save-icon{background:#ef9a62}.editor-shell #save-status:empty + #save{margin-left:auto}.editor-shell #save-status:not(:empty){margin-left:auto;cursor:help}
+
+.editor-shell .comment-compose{border-color:#465158;background:#20272c;color:#e7ecee;box-shadow:0 12px 40px #0008}
+.editor-shell .comment-compose>p,.editor-shell .comment-compose label{color:#b5c0c5}
+.editor-shell .comment-compose textarea{border-color:#465158;background:#171d21;color:#f0f3f4}
+.editor-shell .comment-compose>div{background:#20272c}
+.editor-shell .comment-compose>div button{border:1px solid #465158;background:#28658a;color:#fff}
+.editor-shell .comment-compose>div #comment-cancel,.editor-shell .comment-compose>div #comment-copy{background:#293238;color:#e7ecee}
+.editor-shell .comment-compose>div #comment-delete{background:#293238;color:#e9a39a;border-color:#73504b}
+.editor-shell .comment-compose button:disabled{opacity:.45}
+.editor-shell .comment-status{background:#252d32;color:#f2f5f6}
+@media(max-width:1100px){.editor-shell #save-status{max-width:118px}.editor-shell .export-status{max-width:110px}}
+.comment-compose .comment-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:9px}
+.comment-compose .comment-actions-left,.comment-compose .comment-actions-right{display:flex;align-items:center;gap:7px}
+.comment-compose .comment-actions button{width:36px;height:36px;min-width:36px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid #cfd4ce;border-radius:7px;background:#f1f3f0;color:#303630;cursor:pointer}
+.comment-compose .comment-actions button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.comment-compose .comment-actions button:hover:not(:disabled){filter:brightness(.96)}
+.comment-compose .comment-actions button:focus-visible{outline:2px solid #5b9bc0;outline-offset:2px}
+.comment-compose .comment-actions #comment-delete{color:#a33c32;border-color:#e0b5b0;background:#fff5f3}
+.comment-compose .comment-actions #comment-save{color:#fff;border-color:#202522;background:#202522}
+.comment-compose .comment-actions button:disabled{opacity:.42;cursor:not-allowed}
+.editor-shell .comment-compose .comment-actions button{border-color:#465158;background:#293238;color:#e7ecee}
+.editor-shell .comment-compose .comment-actions #comment-delete{color:#f0aaa1;border-color:#73504b;background:#352b2b}
+.editor-shell .comment-compose .comment-actions #comment-save{border-color:#28658a;background:#28658a;color:#fff}
+
+.comment-compose .comment-actions button[hidden]{display:none}

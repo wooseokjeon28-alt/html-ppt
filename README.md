@@ -1,0 +1,49 @@
+# HTML 협업 편집기
+
+HTML을 로컬 브라우저에서 열어 편집하고 저장합니다. Python 3.10 이상이 필요합니다.
+
+## 받기
+
+GitHub에서 ZIP을 내려받아 압축을 풀거나 저장소를 clone합니다.
+
+## macOS
+
+압축을 풀고 `Start Editor.command`를 더블클릭하세요. 첫 실행은 프로젝트 안 `.venv`를 만들고 Python 패키지와 Playwright Chromium을 내려받습니다. 인터넷 연결에 따라 수 분 걸릴 수 있습니다. 다음 실행은 설치된 환경을 재사용합니다. 종료는 실행된 터미널에서 Control-C입니다. 다시 실행하면 같은 `.workspace/` 문서를 엽니다. 서버는 이 컴퓨터의 `127.0.0.1`에만 열립니다.
+
+기본 포트 8766이 사용 중이면 실행기는 다른 서버에 연결하지 않고 종료합니다. 터미널에서 `HCE_PORT=8880 './Start Editor.command'`처럼 대체 포트를 지정할 수 있습니다.
+
+## Windows (PowerShell)
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe serve_editor.py
+```
+
+## Linux
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m playwright install chromium
+.venv/bin/python serve_editor.py
+```
+
+Windows/Linux 안내는 이 호스트에서 검증하지 않았습니다. 포트 변경 시 Windows PowerShell은 `$env:HCE_PORT=8880; .\.venv\Scripts\python.exe serve_editor.py`, Linux는 `HCE_PORT=8880 .venv/bin/python serve_editor.py`를 사용하세요. 기본 포트는 `http://127.0.0.1:8766/`입니다. macOS 실행기는 `HCE_PORT=8880`처럼 다른 포트로 실행할 수 있습니다; Windows/Linux 직접 실행 명령은 기본 포트 8766을 사용합니다. Windows/Linux는 터미널에서 서버가 실행 중인 동안 브라우저를 직접 열고, 종료는 Control-C입니다.
+
+문서는 프로젝트의 `.workspace/` 폴더에 저장됩니다. 업데이트 전 이 폴더를 백업하고, 새 버전으로 옮길 때 `.workspace/`만 복사하세요. HTML 파일은 문서 목록에서 열 수 있습니다.
+
+## 로컬 에이전트 사용
+
+먼저 최신 문서와 revision, 미완료 코멘트를 읽습니다:
+
+```sh
+.venv/bin/python editor_cli.py context <문서ID> --out /tmp/editor-context
+```
+
+확인 후 `.venv/bin/python editor_cli.py apply <문서ID> --revision <context의 revision> --html /tmp/editor-context/source.html --edits <JSON merge patch>`로 적용합니다. 실제 수정과 검증을 마친 코멘트만 `--resolve <코멘트ID>`로 완료 처리합니다. 완료 코멘트는 기록에 남고 아이콘만 사라집니다. 실패하거나 미완료한 코멘트는 해결하거나 삭제하지 않습니다. 수동 편집, `data-editor-id`, 무관한 코멘트를 보존하고, 적용 전마다 최신 context를 다시 읽습니다. 자세한 옵션은 `.venv/bin/python editor_cli.py --help`를 확인하세요. Windows PowerShell에서는 `.\.venv\Scripts\python.exe editor_cli.py ...`를 사용하세요.
+
+## 시작 예제
+
+문서 목록에서 “시작 예제 복사”를 선택하세요. 텍스트를 바꾸려면 글자를 더블클릭해 편집 모드로 들어간 뒤, macOS에서는 Command+A, Windows/Linux에서는 Ctrl+A로 해당 텍스트를 선택하고 입력합니다. 예제는 [SAMPLE-USAGE.ko.md](examples/SAMPLE-USAGE.ko.md) 메모에 따라 제품 편집기에서 각 텍스트, 도형, 선을 편집하고 저장 후 다시 열어 확인할 수 있도록 구성했습니다. 이 샘플 파일의 upstream MIT 고지는 [SAMPLE-LICENSE.txt](examples/SAMPLE-LICENSE.txt)에 있습니다. 제품 코드에는 새 라이선스를 부여하지 않았습니다. CSS keyframe/transition 애니메이션이 있는 문서는 상단의 “더 보기” → “미리보기”에서 확인할 수 있고, 정적 출력은 CSS motion을 보존합니다. JavaScript 타임라인 애니메이션의 재생·기록은 보장하지 않습니다.
