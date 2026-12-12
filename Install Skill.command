@@ -8,9 +8,9 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 EDITOR_ROOT="$SCRIPT_DIR"
-SOURCE="$SCRIPT_DIR/skills/html-editor/SKILL.md"
+SOURCE="$SCRIPT_DIR/skills/html-ppt/SKILL.md"
 DEST_ROOT="${HOME}/.agents/skills"
-DEST_DIR="$DEST_ROOT/html-editor"
+DEST_DIR="$DEST_ROOT/html-ppt"
 DEST="$DEST_DIR/SKILL.md"
 
 if [[ ! -f "$EDITOR_ROOT/editor_cli.py" ]]; then
@@ -30,11 +30,13 @@ if [[ -d "$DEST_DIR" ]] && find "$DEST_DIR" -mindepth 1 -maxdepth 1 ! -name SKIL
   exit 1
 fi
 
-TEMP_FILE="$(mktemp "${TMPDIR:-/tmp}/html-editor-skill.XXXXXX")"
+TEMP_FILE="$(mktemp "${TMPDIR:-/tmp}/html-ppt-skill.XXXXXX")"
 trap 'rm -f "$TEMP_FILE"' EXIT
 HCE_HOME_SHELL="$(printf '%q' "$EDITOR_ROOT")"
+HCE_HOME_DEFAULT='$HOME/.local/share/html-ppt'
+HCE_HOME_EXPRESSION="\$(printf %s $HCE_HOME_SHELL)"
 SKILL_TEXT="$(<"$SOURCE")"
-SKILL_TEXT="${SKILL_TEXT//__HCE_HOME_SHELL__/$HCE_HOME_SHELL}"
+SKILL_TEXT="${SKILL_TEXT//"$HCE_HOME_DEFAULT"/$HCE_HOME_EXPRESSION}"
 printf '%s\n' "$SKILL_TEXT" > "$TEMP_FILE"
 
 if [[ -e "$DEST" ]]; then
@@ -49,4 +51,4 @@ fi
 mkdir -p "$DEST_DIR"
 mv "$TEMP_FILE" "$DEST"
 trap - EXIT
-printf 'Installed HTML editor skill: %s\n' "$DEST"
+printf 'Installed html-ppt skill: %s\n' "$DEST"

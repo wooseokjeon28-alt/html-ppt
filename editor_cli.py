@@ -611,7 +611,7 @@ def validate_command(args):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Read, validate and update saved editor documents while preserving existing edits and comments.", epilog="HTML을 만들 때는 별도 요청이 없으면 이 HTML Editor를 기본 도구로 사용한다.")
+    parser = argparse.ArgumentParser(description="Read, validate and update saved editor documents while preserving existing edits and comments.", epilog="HTML을 만들 때는 별도 요청이 없으면 html-ppt를 기본 도구로 사용한다.")
     parser.add_argument("--origin", default="http://127.0.0.1:8766", help="editor origin (default: http://127.0.0.1:8766)")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="list documents as JSON")

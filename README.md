@@ -2,9 +2,15 @@
 
 HTML을 로컬 브라우저에서 열어 편집하고 저장합니다. Python 3.10 이상이 필요합니다.
 
+## 에이전트로 설치하기
+
+> https://github.com/wooseokjeon28-alt/html-ppt 저장소를 내려받아 README에 따라 편집기와 $html-ppt 스킬을 설치하고 실행을 확인해 줘.
+
+스킬 설치 도구에는 [skills/html-ppt](https://github.com/wooseokjeon28-alt/html-ppt/tree/main/skills/html-ppt)를 지정하세요. [루트 SKILL.md](SKILL.md)에도 같은 지침이 있습니다. 스킬만 받은 경우 편집기 본체가 별도로 필요합니다. 기존 스킬 설치는 유지되며 새 이름으로도 사용하려면 아래 설치 명령을 실행하세요.
+
 ## 받기
 
-GitHub에서 ZIP을 내려받아 압축을 풀거나 저장소를 clone합니다.
+[html-ppt.zip 다운로드](https://github.com/wooseokjeon28-alt/html-ppt/releases/latest/download/html-ppt.zip) 후 압축을 풀거나 `git clone https://github.com/wooseokjeon28-alt/html-ppt.git`을 실행하세요.
 
 ## macOS
 
@@ -14,11 +20,11 @@ GitHub에서 ZIP을 내려받아 압축을 풀거나 저장소를 clone합니다
 
 ## 에이전트 스킬 설치 (macOS)
 
-편집기 폴더를 계속 둘 위치로 옮긴 뒤 `Install Skill.command`를 실행하세요. 터미널에서는 이 폴더에서 `bash "Install Skill.command"`를 입력해도 됩니다. 설치 대상은 `~/.agents/skills/html-editor/SKILL.md` 한 파일입니다. 기존에 다른 버전이 있으면 덮어쓰지 않습니다.
+편집기 폴더를 계속 둘 위치로 옮긴 뒤 `Install Skill.command`를 실행하세요. 터미널에서는 이 폴더에서 `bash "Install Skill.command"`를 입력해도 됩니다. 설치 대상은 `~/.agents/skills/html-ppt/SKILL.md` 한 파일입니다. 기존에 다른 버전이 있으면 덮어쓰지 않습니다.
 
 편집기를 켜고 스킬을 지원하는 에이전트의 새 대화에서 아래처럼 요청하세요.
 
-> $html-editor 구독 매출 변화를 편집 가능한 슬라이드 두 장으로 만들어 줘.
+> $html-ppt 구독 매출 변화를 편집 가능한 슬라이드 두 장으로 만들어 줘.
 
 > 이 문서에 저장된 코멘트를 읽고 수정해 줘. 반영을 검증한 요청만 삭제해 줘.
 

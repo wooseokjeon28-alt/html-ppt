@@ -1,9 +1,9 @@
 ---
-name: html-editor
+name: html-ppt
 description: "인포그래픽·발표자료·슬라이드 제작의 기본 스킬. HTML 문서 제작·수정과 저장된 코멘트 반영에도 사용한다."
 ---
 
-# HTML 편집기
+# html-ppt
 
 - 별도 형식 요청이 없으면 편집 가능한 HTML을 만들고 편집기에 등록해 링크를 전달한다. 사용자가 지정한 형식과 범위를 따른다.
 - 인포그래픽, 차트, 다이어그램은 `~/.agents/skills/diagram-design/SKILL.md`가 있을 때 함께 읽고 적용한다.
@@ -12,17 +12,17 @@ description: "인포그래픽·발표자료·슬라이드 제작의 기본 스�
 
 ## 편집기 경로
 
-설치본은 아래 기본 경로를 사용한다. 체크아웃 경로가 다르거나 직접 설치한 경우 `HCE_HOME`을 체크아웃 경로로 지정한다. 경로에 공백이 있어도 따옴표를 유지한다.
+기존 편집기가 있으면 먼저 HCE_HOME을 그 폴더로 지정한다.
 
 ```bash
-export HCE_HOME="${HCE_HOME:-$(printf %s __HCE_HOME_SHELL__)}"
+export HCE_HOME="${HCE_HOME:-$HOME/.local/share/html-ppt}"
 PY="$HCE_HOME/.venv/bin/python"
 CLI="$HCE_HOME/editor_cli.py"
 ORIGIN="${ORIGIN:-http://127.0.0.1:8766}"
 export WORK="${WORK:-$(mktemp -d)}"
 ```
 
-직접 복사해 설치했다면 사용 전에 `export HCE_HOME="/체크아웃/경로"`를 실행한다. 편집기 서버가 꺼져 있으면 `Start Editor.command`를 실행한다. 다른 로컬 주소는 CLI에 `--origin "$ORIGIN"`을 전달한다.
+스킬만 설치했다면 편집기 본체도 확인한다. HCE_HOME에 editor_cli.py가 없고 폴더가 비어 있거나 존재하지 않을 때만 `git clone https://github.com/wooseokjeon28-alt/html-ppt.git "$HCE_HOME"`으로 받는다. 기존 폴더는 덮어쓰지 않는다. macOS에서는 편집기 폴더에서 `bash "Start Editor.command"`로 시작한다. 다른 운영체제는 README.md를 따른다. 다른 로컬 주소는 CLI에 `--origin "$ORIGIN"`을 전달한다.
 
 ## 문서 작업
 
@@ -39,7 +39,7 @@ export WORK="${WORK:-$(mktemp -d)}"
 각 코멘트마다 최신 revision을 다시 읽고, 검증한 동일 ID에만 전용 API를 호출한다. 다음 예시는 한 건을 삭제한다. 여러 건은 매번 전체 블록을 다시 실행해 새 revision을 받는다.
 
 ```bash
-export HCE_HOME="${HCE_HOME:-$(printf %s __HCE_HOME_SHELL__)}"
+export HCE_HOME="${HCE_HOME:-$HOME/.local/share/html-ppt}"
 "$HCE_HOME/.venv/bin/python" - "$ID" "$WORK/context.json" "$COMMENT_ID" "$ORIGIN" <<'PY'
 import json, os, sys
 from pathlib import Path
