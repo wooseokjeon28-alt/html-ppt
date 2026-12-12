@@ -12,7 +12,7 @@ description: "Create and edit HTML slide decks, presentations, infographics and 
 
 ## 편집기 경로
 
-기존 편집기가 있으면 HCE_HOME을 그 폴더로 지정한다. 자동 업데이트되는 스킬 폴더 안에 문서를 만들지 않는다. 편집기가 없으면 아래 기본 경로에 별도로 설치한다.
+기존 편집기가 있으면 HCE_HOME을 그 폴더로 지정한다. 자동 업데이트되는 스킬 폴더 안에 문서를 만들지 않는다. 일반 제작 요청만으로는 소프트웨어를 설치하거나 서버를 시작하지 않는다. 편집기가 없으면 편집 가능한 HTML로 제공하고 편집기 연결을 검증하지 못했다고 알린다.
 
 Windows PowerShell에서는 아래 변수를 설정한다. 이후 명령 예시에서 `"$PY" "$CLI"`는 `& $PY $CLI`로 바꾼다.
 
@@ -35,7 +35,7 @@ ORIGIN="${ORIGIN:-http://127.0.0.1:8766}"
 export WORK="${WORK:-$(mktemp -d)}"
 ```
 
-스킬만 설치했다면 편집기 본체도 확인한다. HCE_HOME에 editor_cli.py가 없고 폴더가 비어 있거나 존재하지 않을 때만 `git clone https://github.com/wooseokjeon28-alt/html-ppt.git "$HCE_HOME"`으로 받는다. Windows에서는 복제 대상에 `"$env:HCE_HOME"`을 쓴다. 기존 폴더는 덮어쓰지 않는다. macOS에서는 편집기 폴더에서 `bash "Start Editor.command"`로 시작한다. 다른 운영체제는 README.md를 따른다. 다른 로컬 주소는 CLI에 `--origin "$ORIGIN"`을 전달한다.
+사용자가 편집기 설치 또는 실행을 요청한 경우에만 해당 작업을 진행한다. 설치 시 동봉된 패키지의 FILE-MANIFEST.json과 파일 해시를 대조한다. 파일이 누락되거나 변경된 경우 실행하지 않는다. 새로 설치할 때는 검증한 패키지 파일만 비어 있는 HCE_HOME에 복사하고 기존 문서는 덮어쓰지 않는다. 동봉된 README.md의 운영체제별 절차를 따른다. 스킬 파일만 있고 본체가 없다면 Slideform 공식 배포본(wooseokjeon28-alt/html-ppt)의 버전과 출처를 확인한다. 임의로 최신 브랜치 코드를 받아 실행하지 않는다. 로컬 주소가 다르면 CLI에 `--origin "$ORIGIN"`을 전달한다.
 
 ## 문서 작업
 
