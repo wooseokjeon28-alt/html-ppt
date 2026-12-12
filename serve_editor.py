@@ -14,6 +14,7 @@ import unicodedata
 from urllib.parse import parse_qs, quote, urlsplit
 
 from workspace_store import DocumentStore, revision as document_revision
+from preview_cache import PreviewCache
 from workspace_render import editor_shell, inject_editor
 from workspace_template import parse_sidecar, prepare_nai_example
 
@@ -32,6 +33,16 @@ MAX_BODY = 8 * 1024 * 1024
 MAX_IMPORT_BODY = 24 * 1024 * 1024
 SIDECAR_LOCK = Lock()
 DOCUMENTS = DocumentStore(ROOT)
+PREVIEWS = None
+
+
+def _start_preview_cache(port):
+    global PREVIEWS
+    PREVIEWS = PreviewCache(ROOT, DOCUMENTS)
+    DOCUMENTS.on_write = PREVIEWS.enqueue
+    DOCUMENTS.on_delete = PREVIEWS.delete
+    PREVIEWS.start(port)
+    PREVIEWS.backfill()
 
 
 def sidecar_revision(raw):
@@ -84,6 +95,19 @@ class Handler(SimpleHTTPRequestHandler):
         if parsed.path.startswith(("/.workspace", "/.venv")): return self.send_error(404)
         if parsed.path == "/": return self._html((ROOT / "app" / "index.html").read_text(encoding="utf-8"))
         if parsed.path == "/api/documents": return self._json(DOCUMENTS.list())
+        preview_match = re.fullmatch(r"/api/documents/([^/]+)/preview", parsed.path)
+        if preview_match:
+            ident = preview_match.group(1)
+            try:
+                _, etag = DOCUMENTS.get(ident)
+                if PREVIEWS is None:
+                    return self._json({"error": "Preview cache is unavailable"}, status=503)
+                state, image = PREVIEWS.get(ident, etag)
+                if state == "ready": return self._bytes(image, "image/jpeg", etag)
+                if state == "failed": return self._json({"error": "Preview rendering failed"}, status=503, extra={"Retry-After": "5"})
+                return self._json({"status": "pending"}, status=202, extra={"Retry-After": "1"})
+            except FileNotFoundError: return self.send_error(404, "Document not found")
+            except ValueError: return self.send_error(400, "Invalid document id")
         snapshot_match = re.fullmatch(r"/api/documents/([^/]+)/comments/([^/]+)/snapshot", parsed.path)
         if snapshot_match:
             try: return self._bytes(DOCUMENTS.comment_snapshot(*snapshot_match.groups()), "image/png")
@@ -430,5 +454,6 @@ def _attachment_name(title, extension):
 if __name__ == "__main__":
     port = int(os.environ.get("HCE_PORT", "8766"))
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    _start_preview_cache(server.server_port)
     print(f"Serving http://127.0.0.1:{port}/", flush=True)
     server.serve_forever()

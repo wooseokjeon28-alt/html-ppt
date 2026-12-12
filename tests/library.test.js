@@ -20,6 +20,7 @@ class Element {
   addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); }
   setAttribute(name, value) { this.attributes[name] = String(value); }
   getAttribute(name) { return this.attributes[name] ?? null; }
+  removeAttribute(name) { delete this.attributes[name]; }
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   click() { this.wasClicked = true; for (const listener of this.listeners.click || []) listener({target:this}); }
@@ -62,6 +63,7 @@ function library({documents=[], navigatorLanguage='en-US', storedLanguage=null, 
     navigator:{language:navigatorLanguage},
     window:{innerWidth:1000,innerHeight:800,addEventListener(){},removeEventListener(){}},
     URL:{createObjectURL:()=>`blob:preview-${calls.length}`,revokeObjectURL(){}},
+    AbortController,
     setTimeout,clearTimeout,
     localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value))},
     fetch:async(url,options={})=>{
@@ -129,32 +131,88 @@ test('empty library invites the user to open an HTML file', async () => {
   assert.equal(app.elements['file-input'].wasClicked,true);
 });
 
-test('document hover waits, checks ETag, then requests and displays the first JPEG preview', async () => {
+test('document hover fetches saved preview immediately and delays loading state', async () => {
   const calls=[];
   const app=library({documents:[{id:'doc/1',title:'Preview me',updatedAt:'2025-01-01T00:00:00Z'}],fetch:async(url,options={})=>{
     calls.push({url,options});
     if (url==='/api/documents') return response({body:[{id:'doc/1',title:'Preview me'}]});
-    if (options.method==='HEAD') return response({body:null,etag:'"rev-9"'});
-    if (url==='/api/documents/doc%2F1/export') return {...response({body:null}),blob:async()=>({type:'image/jpeg'})};
+    if (url==='/api/documents/doc%2F1/preview') return {...response({body:null}),blob:async()=>({type:'image/jpeg'})};
     throw new Error(`Unexpected request: ${url}`);
   }});
   await settle();
   const link=app.elements.documents.children[0].children[0];
   await fire(link,'pointerenter',{pointerType:'mouse'});
-  await pause(100);
-  assert.deepEqual(calls.map(call=>call.url),['/api/documents']);
-  await pause(180);
   await settle();
-  const head=calls.find(call=>call.options.method==='HEAD');
-  const exportCall=calls.find(call=>call.options.method==='POST');
-  assert.equal(head.url,'/api/documents/doc%2F1');
-  assert.equal(exportCall.url,'/api/documents/doc%2F1/export');
-  assert.equal(exportCall.options.headers['If-Match'],'"rev-9"');
-  assert.deepEqual(JSON.parse(exportCall.options.body),{format:'jpeg',pageIndex:0});
+  const request=calls.find(call=>call.url.includes('/preview'));
+  assert.equal(request.url,'/api/documents/doc%2F1/preview');
+  assert.equal(request.options.cache,'no-store');
   const preview=app.document.body.children[0];
   assert.equal(preview.hidden,false);
-  assert.equal(preview.children[0].src,'blob:preview-3');
+  assert.equal(preview.children[0].src,'blob:preview-2');
   assert.equal(preview.children[1].hidden,true);
+});
+
+test('pending preview retries while hovered and shows loading only after its delay', async () => {
+  let attempts=0;
+  const app=library({documents:[{id:'pending',title:'Pending'}],fetch:async(url)=>{
+    if (url==='/api/documents') return response({body:[{id:'pending',title:'Pending'}]});
+    attempts++;
+    if (attempts===1) return response({status:202,body:null});
+    return {...response({body:null}),blob:async()=>({type:'image/jpeg'})};
+  }});
+  await settle();
+  const link=app.elements.documents.children[0].children[0];
+  await fire(link,'pointerenter',{pointerType:'mouse'});
+  await settle();
+  assert.equal(attempts,1);
+  assert.equal(app.document.body.children[0].hidden,true);
+  await pause(180);
+  assert.equal(app.document.body.children[0].hidden,false);
+  assert.equal(app.document.body.children[0].children[1].hidden,false);
+  await pause(260);
+  await settle();
+  assert.equal(attempts,2);
+  assert.equal(app.document.body.children[0].children[0].hidden,false);
+});
+
+test('switching rows aborts stale preview and only displays the latest response', async () => {
+  const pending=[];
+  const app=library({documents:[{id:'first',title:'First'},{id:'second',title:'Second'}],fetch:async(url,options={})=>{
+    if (url==='/api/documents') return response({body:[{id:'first',title:'First'},{id:'second',title:'Second'}]});
+    return new Promise(resolve=>pending.push({url,options,resolve}));
+  }});
+  await settle();
+  const [first,second]=app.elements.documents.children.map(row=>row.children[0]);
+  await fire(first,'pointerenter',{pointerType:'mouse'});
+  await fire(second,'pointerenter',{pointerType:'mouse'});
+  assert.equal(pending.length,2);
+  assert.equal(pending[0].options.signal.aborted,true);
+  pending[0].resolve({...response({body:null}),blob:async()=>({type:'image/jpeg',stale:true})});
+  pending[1].resolve({...response({body:null}),blob:async()=>({type:'image/jpeg',latest:true})});
+  await settle();
+  assert.equal(app.document.body.children[0].children[0].src,'blob:preview-3');
+});
+
+test('preview failure dismisses delayed loading and leaving revokes its blob URL', async () => {
+  let failure=true, revoked=[];
+  const app=library({documents:[{id:'doc',title:'Doc'}],fetch:async(url)=>{
+    if (url==='/api/documents') return response({body:[{id:'doc',title:'Doc'}]});
+    return failure ? response({status:503,body:null}) : {...response({body:null}),blob:async()=>({type:'image/jpeg'})};
+  }});
+  app.context.URL.revokeObjectURL=url=>revoked.push(url);
+  await settle();
+  const link=app.elements.documents.children[0].children[0], preview=app.document.body.children[0];
+  await fire(link,'pointerenter',{pointerType:'mouse'});
+  await settle();
+  assert.equal(preview.hidden,true);
+  failure=false;
+  await fire(link,'pointerenter',{pointerType:'mouse'});
+  await settle();
+  assert.equal(preview.hidden,false);
+  await fire(link,'pointerleave');
+  assert.equal(preview.hidden,true);
+  assert.deepEqual(revoked,['blob:preview-3']);
+  assert.equal(preview.children[0].getAttribute('src'),null);
 });
 
 test('delete confirms with the latest title and ETag, then refreshes after success', async () => {

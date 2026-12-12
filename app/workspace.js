@@ -60,14 +60,20 @@
     previewLabel.className = 'document-preview-loading';
     preview.append(previewImage,previewLabel);
     document.body.append(preview);
-    let previewTimer = 0, previewToken = 0, previewTarget = null, previewBusy = false;
+    let previewTimer = 0, previewLoadingTimer = 0, previewToken = 0, previewTarget = null, previewController = null, previewObjectUrl = null;
     let previewDisposed = false;
-    const previewCache = new Map();
     const hidePreview = () => {
       clearTimeout(previewTimer);
+      clearTimeout(previewLoadingTimer);
       previewTimer = 0;
+      previewLoadingTimer = 0;
       previewToken++;
       previewTarget = null;
+      previewController?.abort();
+      previewController = null;
+      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+      previewObjectUrl = null;
+      previewImage.removeAttribute?.('src');
       preview.hidden = true;
     };
     const positionPreview = row => {
@@ -84,48 +90,36 @@
       previewImage.hidden = false;
       preview.hidden = false;
     };
-    const cachePreview = (key, url) => {
-      if (previewCache.has(key)) URL.revokeObjectURL(previewCache.get(key));
-      previewCache.delete(key);
-      previewCache.set(key,url);
-      while (previewCache.size > 8) {
-        const oldest = previewCache.keys().next().value;
-        URL.revokeObjectURL(previewCache.get(oldest));
-        previewCache.delete(oldest);
-      }
-    };
-    const loadPreview = async (target, token) => {
-      if (previewBusy || token !== previewToken) return;
-      previewBusy = true;
-      preview.hidden = false;
+    const showPreviewLoading = target => {
+      if (!target || previewTarget !== target) return;
       positionPreview(target.row);
       previewImage.hidden = true;
       previewLabel.textContent = copy.previewLoading;
       previewLabel.hidden = false;
+      preview.hidden = false;
+    };
+    const loadPreview = async (target, token, startedAt) => {
+      if (token !== previewToken || previewDisposed) return;
+      const controller = new AbortController();
+      previewController = controller;
       try {
-        const url = `/api/documents/${encodeURIComponent(target.id)}`;
-        const head = await fetch(url,{method:'HEAD',cache:'no-store'});
-        if (!head.ok) { if (token === previewToken) hidePreview(); return; }
-        const etag = head.headers?.get?.('ETag');
-        if (!etag) { if (token === previewToken) hidePreview(); return; }
-        const key = `${target.id}\u0000${etag}`;
-        if (previewCache.has(key)) {
-          const cached = previewCache.get(key);
-          previewCache.delete(key); previewCache.set(key,cached);
-          if (token === previewToken) showPreview(target,cached);
+        const response = await fetch(`/api/documents/${encodeURIComponent(target.id)}/preview`,{cache:'no-store',signal:controller.signal});
+        if (token !== previewToken) return;
+        if (response.status === 202) {
+          if (Date.now() - startedAt >= 12000) { hidePreview(); return; }
+          previewTimer = setTimeout(() => { previewTimer = 0; loadPreview(target,token,startedAt); },400);
           return;
         }
-        if (token !== previewToken) return;
-        const response = await fetch(`${url}/export`,{method:'POST',headers:{'Content-Type':'application/json','If-Match':etag},body:JSON.stringify({format:'jpeg',pageIndex:0})});
-        if (!response.ok) { if (token === previewToken) hidePreview(); return; }
-        const blob = await response.blob(), objectUrl = URL.createObjectURL(blob);
-        if (previewDisposed) { URL.revokeObjectURL(objectUrl); return; }
-        cachePreview(key,objectUrl);
-        if (token === previewToken) showPreview(target,objectUrl);
-      } catch { if (token === previewToken) hidePreview(); }
+        if (!response.ok) { hidePreview(); return; }
+        const blob = await response.blob();
+        if (token !== previewToken || previewDisposed) return;
+        clearTimeout(previewLoadingTimer);
+        previewLoadingTimer = 0;
+        previewObjectUrl = URL.createObjectURL(blob);
+        showPreview(target,previewObjectUrl);
+      } catch { if (token === previewToken && !controller.signal.aborted) hidePreview(); }
       finally {
-        previewBusy = false;
-        if (previewTarget && previewTarget !== target && !previewTimer) loadPreview(previewTarget,previewToken);
+        if (previewController === controller) previewController = null;
       }
     };
     const schedulePreview = (item,row) => {
@@ -133,11 +127,9 @@
       const target = {id:item.id,row};
       previewTarget = target;
       const token = previewToken;
-      previewTimer = setTimeout(() => {
-        previewTimer = 0;
-        if (previewBusy) return;
-        loadPreview(target,token);
-      },250);
+      const startedAt = Date.now();
+      previewLoadingTimer = setTimeout(() => showPreviewLoading(target),150);
+      loadPreview(target,token,startedAt);
     };
     const effectiveLanguage = () => languagePreference === 'system'
       ? (String(navigator.language || '').toLowerCase().startsWith('ko') ? 'ko' : 'en')
@@ -335,7 +327,7 @@
     window.addEventListener('scroll',hidePreview,true);
     window.addEventListener('resize',hidePreview);
     document.addEventListener('keydown',event => { if (event.key === 'Escape') hidePreview(); },true);
-    window.addEventListener('pagehide',() => { previewDisposed = true; hidePreview(); for (const url of previewCache.values()) URL.revokeObjectURL(url); previewCache.clear(); });
+    window.addEventListener('pagehide',() => { previewDisposed = true; hidePreview(); });
     window.addEventListener('pageshow',() => { previewDisposed = false; });
     languageSelect.addEventListener('change',() => {
       if (!languages.has(languageSelect.value)) return;

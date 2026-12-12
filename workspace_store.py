@@ -208,9 +208,11 @@ def _record_bytes(record):
 
 
 class DocumentStore:
-    def __init__(self, root):
+    def __init__(self, root, on_write=None, on_delete=None):
         self.directory = Path(root) / ".workspace" / "documents"
         self.lock = Lock()
+        self.on_write = on_write
+        self.on_delete = on_delete
 
     def _path(self, ident):
         try: parsed = str(uuid.UUID(ident))
@@ -283,6 +285,9 @@ class DocumentStore:
                 try: os.unlink(destination)
                 except OSError: pass
                 raise
+            if self.on_delete:
+                try: self.on_delete(str(uuid.UUID(ident)))
+                except Exception: pass
             return record
 
     def update(self, ident, payload, expected):
@@ -585,6 +590,9 @@ class DocumentStore:
             with os.fdopen(fd, "wb", closefd=True) as output:
                 output.write(encoded); output.flush(); os.fsync(output.fileno())
             os.replace(temporary, target)
+            if self.on_write:
+                try: self.on_write(str(uuid.UUID(record["id"])), revision(encoded))
+                except Exception: pass
         except OSError:
             try: os.unlink(temporary)
             except OSError: pass
