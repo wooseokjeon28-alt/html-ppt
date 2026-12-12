@@ -139,10 +139,38 @@
   const presentationExit = document.createElement('button');
   presentationExit.id = 'presentation-exit';
   presentationExit.type = 'button';
-  presentationExit.textContent = '나가기';
+  presentationExit.textContent = '×';
   presentationExit.setAttribute('aria-label', '프레젠테이션 종료');
   presentationExit.hidden = true;
   document.body.append(presentationExit);
+  let presentationExitTimer = null;
+  let lastMousePosition = null;
+  const clearPresentationExitTimer = () => {
+    if (presentationExitTimer !== null) clearTimeout(presentationExitTimer);
+    presentationExitTimer = null;
+  };
+  const hidePresentationExit = () => {
+    clearPresentationExitTimer();
+    if (!presentationState || presentationExit.matches(':hover') || presentationExit.matches(':focus')) return;
+    presentationExit.classList.add('is-hidden');
+  };
+  const schedulePresentationExitHide = () => {
+    clearPresentationExitTimer();
+    if (!presentationState || presentationExit.matches(':hover') || presentationExit.matches(':focus')) return;
+    presentationExitTimer = setTimeout(hidePresentationExit, 3000);
+  };
+  const revealPresentationExit = () => {
+    if (!presentationState) return;
+    presentationExit.classList.remove('is-hidden');
+    schedulePresentationExitHide();
+  };
+  presentationExit.addEventListener('pointerenter', clearPresentationExitTimer);
+  presentationExit.addEventListener('pointerleave', schedulePresentationExitHide);
+presentationExit.addEventListener('focus', () => {
+  clearPresentationExitTimer();
+  presentationExit.classList.remove('is-hidden');
+});
+  presentationExit.addEventListener('blur', schedulePresentationExitHide);
 
   function isZoomBlocked() {
     let parentBlocked = false;
@@ -242,29 +270,36 @@
   };
   const preparePresentation = () => {
     if (presentationState || presentationBlocked() || editableTarget(document.activeElement)) return false;
-    presentationState = { allPages, relativeZoom, activeElement:document.activeElement };
+    presentationState = { allPages, relativeZoom, activeElement:document.activeElement, bodyTabIndex:document.body.getAttribute('tabindex') };
     settleAuthoredDocument();
     allPages = false;
     document.body.classList.remove('all-pages');
     document.body.classList.add('presentation-mode');
     presentationExit.hidden = false;
+    presentationExit.classList.add('is-hidden');
+    lastMousePosition = null;
     overview.setAttribute('aria-pressed', 'false');
     overview.setAttribute('aria-label', '전체 보기');
     overview.title = '전체 보기';
     relativeZoom = 1;
     resize();
     replayAuthoredPage(pages[current]);
-    presentationExit.focus?.({preventScroll:true});
+    document.body.tabIndex = -1;
+    document.body.focus?.({preventScroll:true});
     return true;
   };
   const restorePresentation = () => {
     if (!presentationState) return;
     const state = presentationState;
+    clearPresentationExitTimer();
     window.naiImageEditor?.endPreviewMotion?.();
     for (const page of pages) pauseAuthoredPage(page);
     presentationState = null;
     document.body.classList.remove('presentation-mode');
     presentationExit.hidden = true;
+    presentationExit.classList.remove('is-hidden');
+    if (state.bodyTabIndex === null) document.body.removeAttribute('tabindex');
+    else document.body.setAttribute('tabindex', state.bodyTabIndex);
     allPages = state.allPages;
     document.body.classList.toggle('all-pages', allPages);
     overview.setAttribute('aria-pressed', String(allPages));
@@ -301,7 +336,16 @@
     event.stopImmediatePropagation();
   }, true);
   ['keyup','pointerdown','pointermove','pointerup','pointercancel'].forEach(type => document.addEventListener(type, event => {
-    if (presentationState) event.stopImmediatePropagation();
+    if (presentationState) {
+      if (type === 'pointermove' && event.isTrusted && event.pointerType === 'mouse') {
+        const position = `${event.clientX}:${event.clientY}`;
+        if (position !== lastMousePosition) {
+          lastMousePosition = position;
+          revealPresentationExit();
+        }
+      } else if (type === 'pointerdown' && event.pointerType === 'touch') revealPresentationExit();
+      event.stopImmediatePropagation();
+    }
   }, true));
   document.addEventListener('click', event => {
     if (!presentationState) return;

@@ -372,6 +372,22 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
 
     def do_DELETE(self):
+        document_match = re.fullmatch(r"/api/documents/([^/]+)", urlsplit(self.path).path)
+        if document_match:
+            document_id = document_match.group(1)
+            expected = self.headers.get("If-Match")
+            if not expected: return self.send_error(428, "A document revision is required")
+            try:
+                result = DOCUMENTS.delete_document(document_id, expected)
+                if result is None: return self.send_error(409, "Document changed; reload before deleting")
+                self.send_response(204)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+            except FileNotFoundError: return self.send_error(404, "Document not found")
+            except ValueError as error: return self.send_error(400, str(error))
+            except OSError: return self.send_error(500, "Could not move document to local trash; original was preserved")
+
         match = re.fullmatch(r"/api/documents/([^/]+)/comments/([^/]+)", urlsplit(self.path).path)
         if not match: return self.send_error(404)
         document_id, comment_id = match.groups()

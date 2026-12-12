@@ -58,7 +58,7 @@ test('authored page effects settle during edit and replay through presentation h
   assert.match(deck, /function replayAuthoredPage\(page\)/);
   assert.match(deck, /function pauseAuthoredPage\(page\)/);
   assert.match(deck, /if \(presentationState\) replayAuthoredPage\(pages\[current\]\);\s*else settleAuthoredPage\(pages\[current\]\);/);
-  assert.match(deck, /resize\(\);\s*replayAuthoredPage\(pages\[current\]\);\s*presentationExit\.focus/);
+  assert.match(deck, /resize\(\);\s*replayAuthoredPage\(pages\[current\]\);\s*document\.body\.tabIndex = -1;\s*document\.body\.focus/);
   assert.match(deck, /for \(const page of pages\) pauseAuthoredPage\(page\);\s*presentationState = null;[\s\S]*settleAuthoredDocument\(\);/);
 });
 

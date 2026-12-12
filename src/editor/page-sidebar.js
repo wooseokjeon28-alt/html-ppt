@@ -5,6 +5,22 @@
   const select = document.querySelector('#slide-select');
   if (!list || !select) return;
   const sidebar = document.querySelector('.page-sidebar');
+  let language = 'en';
+  try {
+    const preference = localStorage.getItem('slideform.language');
+    language = (preference && preference !== 'system' ? preference : navigator.language || 'en').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+  } catch { language = (navigator.language || 'en').toLowerCase().startsWith('ko') ? 'ko' : 'en'; }
+  const text = language === 'ko'
+    ? { add:'빈 페이지 추가', page:'페이지', delete:'페이지 삭제', confirm:'이 페이지를 삭제할까요?', cancel:'취소', confirmDelete:'삭제', stale:'최신 문서를 불러온 뒤 다시 시도해 주세요.', comments:'코멘트가 있는 페이지는 삭제할 수 없습니다.', last:'마지막 페이지는 삭제할 수 없습니다.', saving:'페이지를 저장하는 중…', saved:'페이지를 저장했습니다.', failed:'페이지를 저장하지 못했습니다.' }
+    : { add:'Add blank page', page:'Page', delete:'Delete page', confirm:'Delete this page?', cancel:'Cancel', confirmDelete:'Delete', stale:'Reload the latest document, then try again.', comments:'A page with comments cannot be deleted.', last:'The last page cannot be deleted.', saving:'Saving page…', saved:'Page saved.', failed:'Could not save the page.' };
+  const normalizeTitle = page => {
+    const title = (page.dataset.title || '').trim();
+    const heading = (page.querySelector('h1,h2,h3')?.textContent || '').trim();
+    const generic = /^(?:page|페이지)(?:\s+\d+)?$/i.test(title);
+    const raw = generic ? heading : title || heading;
+    return raw.replace(/^\s*\d{1,3}\s*[.·]\s*/, '').trim() || text.page;
+  };
+  const number = index => String(index + 1).padStart(2, '0');
   const visible = button => {
     const item = button.getBoundingClientRect(), rail = sidebar?.getBoundingClientRect();
     return !rail || (item.width > 0 && item.height > 0 && item.bottom > rail.top && item.top < rail.bottom && item.right > rail.left && item.left < rail.right);
@@ -18,17 +34,39 @@
   }, { root: sidebar }) : null;
   const items = pages.map((page, index) => {
     const item = document.createElement('li');
+    item.dataset.pageIndex = String(index);
+    item.dataset.pageId = page.dataset.editorId || '';
     const button = document.createElement('button');
+    button.className = 'page-thumbnail';
     button.type = 'button';
-    button.setAttribute('aria-label', `페이지 ${index + 1} 선택`);
+    button.setAttribute('aria-label', `${number(index)}. ${normalizeTitle(page)}${language === 'ko' ? ' 선택' : ''}`);
     button.tabIndex = index ? -1 : 0;
     const preview = document.createElement('div');
     preview.className = 'page-thumbnail-preview';
     const label = document.createElement('span');
-    label.textContent = page.dataset.title || `페이지 ${index + 1}`;
+    label.textContent = `${number(index)}. ${normalizeTitle(page)}`;
+    button.pageLabel = label;
     button.append(preview, label);
     button.addEventListener('click', () => { select.value = String(index); select.dispatchEvent(new Event('change', { bubbles: true })); });
-    item.append(button); list.append(item);
+    button.draggable = false;
+    const remove = document.createElement('button');
+    remove.className = 'page-thumbnail-delete';
+    remove.type = 'button';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', `${text.delete} ${number(index)}`);
+    remove.hidden = pages.length < 2;
+    const confirmation = document.createElement('div');
+    confirmation.className = 'page-delete-confirmation';
+    confirmation.hidden = true;
+    confirmation.setAttribute('role', 'group');
+    const question = document.createElement('span');
+    question.textContent = text.confirm;
+    const cancel = document.createElement('button');
+    cancel.type = 'button'; cancel.textContent = text.cancel;
+    const confirm = document.createElement('button');
+    confirm.type = 'button'; confirm.className = 'page-delete-confirm'; confirm.textContent = text.confirmDelete;
+    confirmation.append(question, cancel, confirm);
+    item.append(button, remove, confirmation); list.append(item);
     button.refresh = () => {
       const slide = page.querySelector('.slide');
       const clone = slide?.cloneNode(true);
@@ -70,9 +108,258 @@
     else thumbnailObserver?.observe(button);
     return button;
   });
+  const addButton = document.createElement('button');
+  addButton.id = 'page-add';
+  addButton.type = 'button';
+  addButton.setAttribute('aria-label', text.add);
+  addButton.textContent = '+';
+  addButton.title = text.add;
+  const status = document.createElement('p');
+  status.className = 'page-management-status';
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  list.after(addButton, status);
+  const editKeys = ['nai-text-styles-2027-v1','nai-text-content-2027-v1','nai-image-styles-2027-v1','nai-background-styles-2027-v1','nai-line-styles-2027-v1','nai-layout-styles-2027-v1','nai-elements-2027-v1','nai-comments-2027-v1'];
+  const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(',')}]` : value && typeof value === 'object'
+    ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
+    : JSON.stringify(value);
+  const sourceRevision = () => document.querySelector('meta[name="nai-source-revision"]')?.content || '';
+  const report = message => { status.textContent = message; };
+  let operationBusy = false;
+  const preflight = async lock => {
+    const id = document.querySelector('meta[name="nai-document-id"]')?.content;
+    if (!id) throw new Error(text.stale);
+    if (window.naiWorkspaceExporting || window.naiCommentBusy || window.parent?.naiWorkspaceExporting || window.parent?.naiCommentBusy || window.naiCommentHasDraft?.() || window.parent?.naiCommentHasDraft?.() || window.naiEditHistory?.isBusy || document.querySelector('dialog[open], [contenteditable="true"]')) throw new Error(language === 'ko' ? '현재 작업을 마친 뒤 다시 시도해 주세요.' : 'Finish the current edit, then try again.');
+    const save = window.parent?.naiWorkspaceHostSave;
+    if (typeof save !== 'function') throw new Error(text.stale);
+    if (await save.call(window.parent) === false) throw new Error(text.stale);
+    lock();
+    if (window.naiWorkspacePendingWrites) throw new Error(text.stale);
+    const storage = window.localStorage;
+    const base = JSON.parse(storage.getItem('nai-edits-file-base-v1') || '{}');
+    for (const key of editKeys) {
+      const local = JSON.parse(storage.getItem(key) || '{}');
+      if (canonical(local) !== canonical(base[key] || {})) throw new Error(text.stale);
+    }
+    const head = await fetch(`/api/documents/${encodeURIComponent(id)}`, { method:'HEAD', cache:'no-store' });
+    if (!head.ok) throw new Error(`${text.stale} (HTTP ${head.status})`);
+    const etag = head.headers.get('ETag'), remoteSource = head.headers.get('X-Source-Revision');
+    if (!etag || !remoteSource || remoteSource !== sourceRevision()) throw new Error(text.stale);
+    const response = await fetch(`/api/documents/${encodeURIComponent(id)}`, { cache:'no-store' });
+    if (!response.ok) throw new Error(`${text.stale} (HTTP ${response.status})`);
+    if (response.headers.get('ETag') !== etag) throw new Error(text.stale);
+    const payload = await response.json();
+    if (typeof payload.html !== 'string' || !payload.edits || typeof payload.edits !== 'object') throw new Error(text.stale);
+    return { id, payload, etag };
+  };
+  const stripPageEdits = (edits, page, index) => {
+    const slide = page.querySelector('.slide');
+    const ids = new Set([...page.querySelectorAll('[data-editor-id],[data-text-style-id],[data-image-style-id],[data-layout-style-id],[data-line-id],[data-added-element-id]')]
+      .flatMap(node => ['data-editor-id','data-text-style-id','data-image-style-id','data-layout-style-id','data-line-id','data-added-element-id'].map(name => node.getAttribute(name)).filter(Boolean)));
+    if (page.dataset.editorId) ids.add(page.dataset.editorId);
+    const scopes = new Set([slide?.dataset.editorId, slide?.dataset.styleScope, slide?.matches('.cover-photo-study') ? 'selected-cover' : null, `deck-${index}`].filter(Boolean));
+    const removedElements = Object.entries(edits['nai-elements-2027-v1'] || {}).filter(([, entry]) => entry?.slideId === slide?.dataset.editorId);
+    const collectElementIds = node => {
+      if (!node || typeof node !== 'object') return;
+      if (node.id) ids.add(node.id);
+      for (const child of node.children || []) collectElementIds(child);
+    };
+    for (const [, entry] of removedElements) collectElementIds(entry.node);
+    for (const key of ['nai-text-styles-2027-v1','nai-text-content-2027-v1','nai-image-styles-2027-v1','nai-layout-styles-2027-v1']) {
+      for (const id of ids) delete edits[key]?.[id];
+    }
+    for (const id of ids) delete edits['nai-line-styles-2027-v1']?.[id];
+    for (const key of Object.keys(edits['nai-line-styles-2027-v1'] || {})) if (ids.has(key.split('|', 1)[0])) delete edits['nai-line-styles-2027-v1'][key];
+    for (const id of scopes) delete edits['nai-background-styles-2027-v1']?.[id];
+    for (const [id] of removedElements) delete edits['nai-elements-2027-v1'][id];
+    const comments = Object.values(edits['nai-comments-2027-v1'] || {});
+    if (comments.some(note => note.pageId === page.dataset.editorId || note.pageIndex === index)) throw new Error(text.comments);
+  };
+  const documentPages = payload => {
+    const parsed = new DOMParser().parseFromString(payload.html, 'text/html');
+    const root = parsed.querySelector('.document-canvas') || parsed.body || parsed;
+    const sourcePages = [...root.querySelectorAll('.page')];
+    const currentIds = pages.map(page => page.dataset.editorId || '');
+    if (sourcePages.length !== currentIds.length || sourcePages.some((page, index) => (page.dataset.editorId || '') !== currentIds[index]) || sourcePages.some(page => page.parentElement !== sourcePages[0]?.parentElement)) throw new Error(text.stale);
+    if (!sourcePages.length || sourcePages.some(page => !page.querySelector('.slide'))) throw new Error(text.stale);
+    return { parsed, root, sourcePages };
+  };
+  const persistPages = async (change, selectedId, selectedIndex) => {
+    if (operationBusy) return;
+    operationBusy = true;
+    addButton.disabled = true;
+    report(text.saving);
+    let heldBusy = false;
+    const previousHash = location.hash;
+    try {
+      const { id, payload, etag } = await preflight(() => {
+        window.naiEditHistory?.setBusy('page-management', true);
+        heldBusy = true;
+      });
+      const { parsed, root, sourcePages } = documentPages(payload);
+      const edits = JSON.parse(JSON.stringify(payload.edits));
+      const changed = change({ parsed, root, sourcePages, edits, selectedId, selectedIndex }) || {};
+      const html = `<!doctype html>${parsed.documentElement.outerHTML}`;
+      const targetId = changed.selectedId || selectedId;
+      const foundIndex = targetId ? sourcePages.findIndex(page => page.dataset.editorId === targetId) : -1;
+      const index = Math.max(0, Math.min(foundIndex >= 0 ? foundIndex : selectedIndex, sourcePages.length - 1));
+      history.replaceState(null, '', `#slide-${index + 1}`);
+      const body = { html };
+      if (canonical(payload.edits) !== canonical(edits)) body.edits = edits;
+      const response = await fetch(`/api/documents/${encodeURIComponent(id)}`, {
+        method:'PUT',
+        headers:{ 'Content-Type':'application/json', 'If-Match':etag },
+        body:JSON.stringify(body)
+      });
+      if (response.status === 409) throw new Error(text.stale);
+      if (!response.ok) throw new Error((await response.text()).slice(0, 240) || text.failed);
+      report(text.saved);
+      location.reload();
+    } catch (error) {
+      history.replaceState(null, '', previousHash || location.pathname + location.search);
+      report(error.message || text.failed);
+    } finally {
+      if (heldBusy) window.naiEditHistory?.setBusy('page-management', false);
+      operationBusy = false;
+      addButton.disabled = false;
+    }
+  };
+  const addPage = () => persistPages(({ parsed, sourcePages }) => {
+    const current = document.querySelector('.document-canvas .page.active') || pages[0];
+    const activeSlide = current?.querySelector('.slide');
+    const style = activeSlide && getComputedStyle(activeSlide);
+    const width = Number.parseFloat(style?.width) || activeSlide?.offsetWidth || 1123;
+    const height = Number.parseFloat(style?.height) || activeSlide?.offsetHeight || 794;
+    if (!(width > 0 && width <= 5000 && height > 0 && height <= 5000)) throw new Error(text.stale);
+    const page = parsed.createElement('div');
+    page.className = 'page editor-generated-page';
+    page.dataset.title = text.page;
+    page.dataset.editorId = crypto.randomUUID();
+    const slide = parsed.createElement('section');
+    slide.className = 'slide editor-generated-slide';
+    slide.dataset.editorId = crypto.randomUUID();
+    slide.style.cssText = `width:${width}px;height:${height}px;box-sizing:border-box`;
+    page.append(slide);
+    const parent = sourcePages.at(-1)?.parentElement;
+    if (!parent) throw new Error(text.stale);
+    parent.insertBefore(page, sourcePages.at(-1).nextSibling);
+    sourcePages.push(page);
+    return { selectedId:page.dataset.editorId };
+  }, '', pages.length);
+  const deletePage = index => {
+    if (pages.length <= 1) { report(text.last); return; }
+    const page = pages[index];
+    if (!page) return;
+    const activePage = pages.find(candidate => candidate.classList.contains('active'));
+    const selectedPage = activePage === page ? pages[Math.min(index, pages.length - 2)] : activePage;
+    const targetId = selectedPage?.dataset.editorId || '';
+    const targetIndex = pages.indexOf(selectedPage) > index ? pages.indexOf(selectedPage) - 1 : pages.indexOf(selectedPage);
+    persistPages(({ sourcePages, edits }) => {
+      const sourcePage = sourcePages[index];
+      if (!sourcePage || sourcePage.dataset.editorId !== page.dataset.editorId || sourcePages.length <= 1) throw new Error(text.stale);
+      stripPageEdits(edits, sourcePage, index);
+      sourcePage.remove();
+      sourcePages.splice(index, 1);
+      if (!sourcePages.length) throw new Error(text.last);
+      const positions = new Map(sourcePages.map((node, index) => [node.dataset.editorId, index]));
+      for (const note of Object.values(edits['nai-comments-2027-v1'] || {})) if (positions.has(note.pageId)) note.pageIndex = positions.get(note.pageId);
+    }, targetId, targetIndex);
+  };
+  const reorderPage = (from, to) => {
+    if (from === to || from < 0 || to < 0 || from >= pages.length || to >= pages.length) return;
+    const activePage = pages.find(page => page.classList.contains('active'));
+    const selectedId = activePage?.dataset.editorId || '';
+    const selectedIndex = pages.indexOf(activePage);
+    const targetIndex = activePage === pages[from] ? to : selectedIndex > from && selectedIndex <= to ? selectedIndex - 1 : selectedIndex < from && selectedIndex >= to ? selectedIndex + 1 : selectedIndex;
+    persistPages(({ sourcePages, edits }) => {
+      const target = sourcePages[to];
+      const [page] = sourcePages.splice(from, 1);
+      sourcePages.splice(to, 0, page);
+      const parent = page.parentElement;
+      parent.insertBefore(page, to > from ? target.nextSibling : target);
+      const positions = new Map(sourcePages.map((node, index) => [node.dataset.editorId, index]));
+      for (const note of Object.values(edits['nai-comments-2027-v1'] || {})) if (positions.has(note.pageId)) note.pageIndex = positions.get(note.pageId);
+    }, selectedId, targetIndex < 0 ? selectedIndex : targetIndex);
+  };
+  const closeConfirmations = except => items.forEach((button, index) => { if (index !== except) button.parentElement.querySelector('.page-delete-confirmation').hidden = true; });
+  items.forEach((button, index) => {
+    const remove = button.parentElement.querySelector('.page-thumbnail-delete');
+    const confirmation = button.parentElement.querySelector('.page-delete-confirmation');
+    const cancel = confirmation.querySelector('button:not(.page-delete-confirm)');
+    const confirm = confirmation.querySelector('.page-delete-confirm');
+    remove.addEventListener('click', event => { event.stopPropagation(); closeConfirmations(index); confirmation.hidden = false; cancel.focus(); });
+    cancel.addEventListener('click', () => { confirmation.hidden = true; remove.focus(); });
+    confirm.addEventListener('click', () => deletePage(index));
+  });
+  addButton.addEventListener('click', addPage);
+  let pointerDrag = null;
+  let suppressDragClick = false;
+  const clearDropMarkers = () => list.querySelectorAll('.drop-before,.drop-after').forEach(item => item.classList.remove('drop-before','drop-after'));
+  const markDropTarget = (x, y) => {
+    clearDropMarkers();
+    const target = document.elementFromPoint(x, y)?.closest?.('li[data-page-index]');
+    if (!target || target === pointerDrag?.item) { if (pointerDrag) pointerDrag.target = null; return; }
+    const after = y >= target.getBoundingClientRect().top + target.offsetHeight / 2;
+    target.classList.add(after ? 'drop-after' : 'drop-before');
+    pointerDrag.target = target;
+    pointerDrag.after = after;
+  };
+  const endPointerDrag = (event, cancelled = false) => {
+    if (!pointerDrag || (event?.pointerId != null && pointerDrag.id !== event.pointerId)) return;
+    const drag = pointerDrag;
+    pointerDrag = null;
+    try { if (drag.captureTarget?.hasPointerCapture?.(drag.id)) drag.captureTarget.releasePointerCapture(drag.id); } catch {}
+    drag.item.classList.remove('is-dragging');
+    clearDropMarkers();
+    if (!cancelled && drag.active) {
+      suppressDragClick = true;
+      setTimeout(() => { suppressDragClick = false; }, 0);
+      const from = Number(drag.item.dataset.pageIndex);
+      let to = drag.target ? Number(drag.target.dataset.pageIndex) : from;
+      if (drag.after) to += 1;
+      if (to > from) to -= 1;
+      reorderPage(from, to);
+    }
+  };
+  list.addEventListener('pointerdown', event => {
+    const thumb = event.target.closest?.('.page-thumbnail');
+    const item = thumb?.closest('li[data-page-index]');
+    if (!item || event.button !== 0 || !event.isPrimary || operationBusy || window.naiEditHistory?.isBusy) return;
+    pointerDrag = { item, captureTarget:thumb, id:event.pointerId, x:event.clientX, y:event.clientY, active:false, target:null, after:false };
+  });
+  list.addEventListener('pointermove', event => {
+    if (!pointerDrag || pointerDrag.id !== event.pointerId) return;
+    const dx = event.clientX - pointerDrag.x, dy = event.clientY - pointerDrag.y;
+    if (!pointerDrag.active && Math.hypot(dx, dy) < 8) return;
+    if (!pointerDrag.active) {
+      pointerDrag.active = true;
+      pointerDrag.item.classList.add('is-dragging');
+      try { pointerDrag.captureTarget.setPointerCapture(event.pointerId); } catch {}
+    }
+    event.preventDefault();
+    markDropTarget(event.clientX, event.clientY);
+    const bounds = list.getBoundingClientRect();
+    if (event.clientY < bounds.top + 36) list.scrollTop -= 12;
+    else if (event.clientY > bounds.bottom - 36) list.scrollTop += 12;
+  });
+  list.addEventListener('pointerup', event => endPointerDrag(event));
+  list.addEventListener('pointercancel', event => endPointerDrag(event, true));
+  window.addEventListener('blur', () => endPointerDrag(null, true));
+  list.addEventListener('click', event => {
+    if (!suppressDragClick) return;
+    event.preventDefault(); event.stopImmediatePropagation(); suppressDragClick = false;
+  }, true);
   function update() {
     items.forEach((button, index) => {
       const active = pages[index].classList.contains('active');
+      const title = normalizeTitle(pages[index]);
+      button.setAttribute('aria-label', `${number(index)}. ${title}${language === 'ko' ? ' 선택' : ''}`);
+      button.pageLabel.textContent = `${number(index)}. ${title}`;
+      const option = select.options[index];
+      if (option) option.textContent = `${number(index)}. ${title}`;
+      button.parentElement.dataset.pageIndex = String(index);
+      button.parentElement.dataset.pageId = pages[index].dataset.editorId || '';
+      button.parentElement.querySelector('.page-thumbnail-delete').hidden = pages.length < 2;
       button.classList.toggle('active', active);
       button.setAttribute('aria-current', active ? 'page' : 'false');
       button.tabIndex = active ? 0 : -1;
@@ -86,8 +373,25 @@
   select.addEventListener('change', update);
   window.addEventListener('nai-page-change', update);
   list.addEventListener('keydown', event => {
+    const confirmation = event.target.closest?.('.page-delete-confirmation');
+    if (event.key === 'Escape' && confirmation) {
+      event.preventDefault();
+      confirmation.hidden = true;
+      confirmation.parentElement.querySelector('.page-thumbnail')?.focus();
+      return;
+    }
+    const focusedIndex = items.indexOf(document.activeElement);
+    if (focusedIndex >= 0 && ['Backspace','Delete'].includes(event.key)) {
+      event.preventDefault();
+      closeConfirmations(focusedIndex);
+      const confirmation = items[focusedIndex].parentElement.querySelector('.page-delete-confirmation');
+      confirmation.hidden = false;
+      confirmation.querySelector('button:not(.page-delete-confirm)').focus();
+      return;
+    }
     if (!['ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
     const from = items.indexOf(document.activeElement);
+    if (from < 0) return;
     const target = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : Math.max(0, Math.min(items.length - 1, from + (event.key === 'ArrowDown' ? 1 : -1)));
     event.preventDefault(); items[target]?.focus();
   });

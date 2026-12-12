@@ -260,6 +260,31 @@ class DocumentStore:
     def get(self, ident):
         with self.lock: return self._read(ident)
 
+    def delete_document(self, ident, expected):
+        """Move a matching document record into local trash without discarding it."""
+        with self.lock:
+            source = self._path(ident)
+            if source.is_symlink(): raise ValueError("Invalid document file")
+            record, etag = self._read(ident)
+            if expected != etag: return None
+
+            trash = self.directory.parent / "trash"
+            if trash.is_symlink(): raise OSError("Trash directory must not be a symlink")
+            trash.mkdir(parents=True, exist_ok=True)
+            if not trash.is_dir(): raise OSError("Trash path is not a directory")
+
+            fd, destination = tempfile.mkstemp(prefix=f"{uuid.UUID(ident)}-", suffix=".json", dir=trash)
+            try:
+                os.close(fd)
+                os.replace(source, destination)
+            except OSError:
+                try: os.close(fd)
+                except OSError: pass
+                try: os.unlink(destination)
+                except OSError: pass
+                raise
+            return record
+
     def update(self, ident, payload, expected):
         with self.lock:
             record, etag = self._read(ident)

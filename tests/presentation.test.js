@@ -45,3 +45,20 @@ test('presentation CSS hides selection and ranked-line controls but keeps live c
   assert.match(editorCss, /\.editor-view\.presentation-mode #presentation-exit:not\(\[hidden\]\)/);
   assert.doesNotMatch(editorCss, /\.editor-view\.presentation-mode :is\([^}]*\.line-style-overlay/);
 });
+
+test('presentation exit is an unobtrusive X revealed by real mouse motion or touch', () => {
+  const deck = readFileSync('src/editor/deck.js', 'utf8');
+  assert.match(deck, /presentationExit\.textContent = '×'/);
+  assert.match(deck, /presentationExit\.setAttribute\('aria-label', '프레젠테이션 종료'\)/);
+  assert.match(deck, /type === 'pointermove' && event\.isTrusted && event\.pointerType === 'mouse'/);
+  assert.match(deck, /type === 'pointerdown' && event\.pointerType === 'touch'\) revealPresentationExit\(\)/);
+  assert.match(deck, /setTimeout\(hidePresentationExit, 3000\)/);
+  assert.match(deck, /presentationExit\.matches\(':hover'\) \|\| presentationExit\.matches\(':focus'\)/);
+  assert.match(deck, /presentationExit\.classList\.add\('is-hidden'\)/);
+  assert.match(deck, /presentationExit\.classList\.remove\('is-hidden'\)/);
+  assert.match(deck, /presentationExit\.classList\.add\('is-hidden'\);[\s\S]*document\.body\.tabIndex = -1;[\s\S]*document\.body\.focus/);
+  assert.match(deck, /clearPresentationExitTimer\(\);[\s\S]*presentationState = null/);
+  assert.match(deck, /bodyTabIndex:document\.body\.getAttribute\('tabindex'\)/);
+  assert.match(deck, /state\.bodyTabIndex === null\) document\.body\.removeAttribute\('tabindex'\)/);
+  assert.match(editorCss, /#presentation-exit\.is-hidden\{[^}]*opacity:0[^}]*pointer-events:none/);
+});

@@ -8,43 +8,253 @@
   if (!id) {
     const list = document.querySelector('#documents'), status = document.querySelector('#list-status'), input = document.querySelector('#file-input');
     document.querySelector('#import-button').addEventListener('click', () => input.click());
-    const exampleButton = document.querySelector('#sample-example');
-    exampleButton.addEventListener('click', async () => {
-      if (exampleButton.disabled) return;
-      exampleButton.disabled = true; status.textContent = '시작 예제를 복사하는 중';
-      try {
-        const response = await fetch('/api/examples/sample/clone', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-        if (!response.ok) throw new Error(await responseError(response));
-        location.href = `/editor/${(await response.json()).id}`;
-      } catch (error) { status.textContent = `예제를 복사하지 못했습니다: ${error.message}`; exampleButton.disabled = false; }
-    });
-    const refresh = async () => {
-      status.textContent = '불러오는 중';
-      try {
-        const response = await fetch('/api/documents'); if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const documents = await response.json(); list.replaceChildren();
-        for (const item of documents) {
-          const row = document.createElement('li'), link = document.createElement('a'), date = document.createElement('time');
-          link.href = `/editor/${item.id}`; link.textContent = item.title;
-          date.dateTime = item.updatedAt; date.textContent = new Date(item.updatedAt).toLocaleString();
-          row.append(link, date); list.append(row);
-        }
-        status.textContent = documents.length ? '' : 'HTML 파일을 열어 첫 문서를 추가하세요.';
-      } catch (error) { status.textContent = `문서 목록을 불러오지 못했습니다: ${error.message}`; }
+    const search = document.querySelector('#document-search'), languageSelect = document.querySelector('#language-select');
+    const count = document.querySelector('#document-count'), titleText = document.querySelector('#library-title-text');
+    const emptyState = document.querySelector('#empty-state'), noResults = document.querySelector('#no-results');
+    const deleteDialog = document.querySelector('#delete-dialog'), deleteName = document.querySelector('#delete-document-name');
+    const deleteStatus = document.querySelector('#delete-dialog-status'), deleteConfirm = document.querySelector('#delete-confirm');
+    const deleteCancel = document.querySelector('#delete-cancel');
+    const languageKey = 'slideform.language', languages = new Set(['system','en','ko']);
+    const messages = {
+      en: {
+        title:'My documents', documentCount:n=>`${n} ${n===1?'document':'documents'}`, search:'Search documents', open:'Open HTML',
+        documents:'Documents', loading:'Loading documents…', loadError:'Could not load documents:', importError:'Could not open this file:',
+        emptyTitle:'No documents yet', emptyDescription:'Open an HTML file to add your first document.',
+        noResultsTitle:'No matching documents', noResultsDescription:'Try another title or clear your search.',
+        updated:'Updated', unknownDate:'Date unavailable', delete:'Delete document', deleteAria:title=>`Delete ${title}`,
+        deleteTitle:'Delete this document?', deleteDescription:'This document will move to local trash and disappear from this library.',
+        deleteConfirm:'Delete entire document', cancel:'Cancel', checking:'Checking document…', deleting:'Moving to local trash…',
+        deleteLoadError:'Could not verify this document. It remains in your library.', etagMissing:'Could not verify the document version. Close this dialog and try again.',
+        notFound:'This document could not be found. It remains in your library.',
+        conflict:'This document changed. Close this dialog, review the latest version, then try again.',
+        deleteError:'Could not delete this document. It remains in your library.',
+      },
+      ko: {
+        title:'내 문서', documentCount:n=>`${n}개 문서`, search:'문서 검색', open:'HTML 열기',
+        documents:'문서', loading:'문서를 불러오는 중…', loadError:'문서 목록을 불러오지 못했습니다:', importError:'파일을 열지 못했습니다:',
+        emptyTitle:'아직 문서가 없습니다', emptyDescription:'HTML 파일을 열어 첫 문서를 추가하세요.',
+        noResultsTitle:'일치하는 문서가 없습니다', noResultsDescription:'다른 제목을 검색하거나 검색어를 지우세요.',
+        updated:'수정', unknownDate:'날짜 정보 없음', delete:'문서 삭제', deleteAria:title=>`${title} 삭제`,
+        deleteTitle:'이 문서를 삭제할까요?', deleteDescription:'문서는 로컬 휴지통으로 이동하며 이 목록에서 사라집니다.',
+        deleteConfirm:'문서 전체 삭제', cancel:'취소', checking:'문서를 확인하는 중…', deleting:'로컬 휴지통으로 이동하는 중…',
+        deleteLoadError:'문서를 확인하지 못했습니다. 문서는 목록에 남아 있습니다.', etagMissing:'문서 버전을 확인하지 못했습니다. 대화상자를 닫고 다시 시도하세요.',
+        notFound:'문서를 찾을 수 없습니다. 문서는 목록에 남아 있습니다.',
+        conflict:'문서가 변경되었습니다. 대화상자를 닫고 최신 버전을 확인한 뒤 다시 시도하세요.',
+        deleteError:'문서를 삭제하지 못했습니다. 문서는 목록에 남아 있습니다.',
+      },
     };
+    let languagePreference = 'system';
+    try {
+      const savedLanguage = localStorage.getItem(languageKey);
+      if (languages.has(savedLanguage)) languagePreference = savedLanguage;
+    } catch {}
+    languageSelect.value = languagePreference;
+    let language = 'en', locale = 'en-US', copy = messages.en, documents = [], query = '', listState = 'loading', deleteTarget = null, deleteEtag = null, deleteInFlight = false, loadError = '';
+    const effectiveLanguage = () => languagePreference === 'system'
+      ? (String(navigator.language || '').toLowerCase().startsWith('ko') ? 'ko' : 'en')
+      : languagePreference;
+    const formatDate = value => {
+      const date = new Date(value);
+      return value && !Number.isNaN(date.getTime())
+        ? new Intl.DateTimeFormat(locale, {dateStyle:'medium',timeStyle:'short'}).format(date)
+        : copy.unknownDate;
+    };
+    const setDeleteStatus = (message, role='status') => {
+      deleteStatus.textContent = message;
+      deleteStatus.setAttribute('role',role);
+    };
+    const renderRows = () => {
+      const normalizedQuery = query.trim().toLocaleLowerCase(locale);
+      const visible = documents.filter(item => String(item.title ?? '').toLocaleLowerCase(locale).includes(normalizedQuery));
+      list.replaceChildren();
+      for (const item of visible) {
+        const title = String(item.title ?? ''), row = document.createElement('li'), link = document.createElement('a');
+        row.className = 'document-row';
+        link.className = 'document-link';
+        link.href = `/editor/${encodeURIComponent(item.id)}`;
+        const fileIcon = document.createElement('span');
+        fileIcon.className = 'document-file-icon';
+        fileIcon.setAttribute('aria-hidden','true');
+        fileIcon.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 2.75h7l5 5V21.25H6z"></path><path d="M13 2.75v5h5M9 13h6M9 16.5h6"></path></svg>';
+        const details = document.createElement('span');
+        details.className = 'document-copy';
+        const name = document.createElement('span');
+        name.className = 'document-title';
+        name.textContent = title;
+        const updated = document.createElement('span');
+        updated.className = 'document-updated';
+        const updatedLabel = document.createElement('span');
+        updatedLabel.textContent = `${copy.updated} · `;
+        const date = document.createElement('time');
+        date.dateTime = item.updatedAt || '';
+        date.textContent = formatDate(item.updatedAt);
+        updated.append(updatedLabel,date);
+        details.append(name,updated);
+        const arrow = document.createElement('span');
+        arrow.className = 'document-arrow';
+        arrow.setAttribute('aria-hidden','true');
+        arrow.innerHTML = '<svg viewBox="0 0 20 20"><path d="M4 10h11M10 5l5 5-5 5"></path></svg>';
+        link.append(fileIcon,details,arrow);
+        const deleteButton = document.createElement('button');
+        deleteButton.className = 'delete-document-button';
+        deleteButton.type = 'button';
+        deleteButton.setAttribute('aria-label',copy.deleteAria(title));
+        deleteButton.title = copy.delete;
+        deleteButton.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13M7 5.5v-2h6v2m-8 0 .8 11h8.4l.8-11M8.5 8.5v5.5m3-5.5v5.5"></path></svg>';
+        deleteButton.addEventListener('click',() => openDeleteDialog(item));
+        row.append(link,deleteButton);
+        list.append(row);
+      }
+      list.setAttribute('aria-label',copy.documents);
+      count.textContent = String(documents.length);
+      count.setAttribute('aria-label',copy.documentCount(documents.length));
+      titleText.textContent = copy.title;
+      document.querySelector('#search-label').textContent = copy.search;
+      search.placeholder = copy.search;
+      document.querySelector('#import-label').textContent = copy.open;
+      emptyState.hidden = !(listState === 'ready' && documents.length === 0);
+      noResults.hidden = !(listState === 'ready' && documents.length > 0 && visible.length === 0);
+      document.querySelector('#empty-title').textContent = copy.emptyTitle;
+      document.querySelector('#empty-description').textContent = copy.emptyDescription;
+      document.querySelector('#no-results-title').textContent = copy.noResultsTitle;
+      document.querySelector('#no-results-description').textContent = copy.noResultsDescription;
+    };
+    const applyLanguage = () => {
+      language = effectiveLanguage();
+      locale = language === 'ko' ? 'ko-KR' : 'en-US';
+      copy = messages[language];
+      document.documentElement.lang = language;
+      document.title = `Slideform · ${copy.title}`;
+      renderRows();
+      if (listState === 'loading') status.textContent = copy.loading;
+      else if (listState === 'error') status.textContent = `${copy.loadError} ${loadError}`;
+      if (deleteTarget && deleteDialog.open) {
+        deleteName.textContent = deleteTarget.title;
+        document.querySelector('#delete-title').textContent = copy.deleteTitle;
+        document.querySelector('#delete-description').textContent = copy.deleteDescription;
+        deleteConfirm.textContent = copy.deleteConfirm;
+        deleteCancel.textContent = copy.cancel;
+      }
+    };
+    const refresh = async () => {
+      listState = 'loading';
+      status.textContent = copy.loading;
+      renderRows();
+      try {
+        const response = await fetch('/api/documents');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const result = await response.json();
+        documents = Array.isArray(result) ? result : [];
+        listState = 'ready';
+        status.textContent = '';
+        renderRows();
+      } catch (error) {
+        loadError = error.message;
+        listState = 'error';
+        status.textContent = `${copy.loadError} ${error.message}`;
+        renderRows();
+      }
+    };
+    const openDeleteDialog = async item => {
+      const target = {id:item.id,title:String(item.title ?? '')};
+      deleteTarget = target;
+      deleteEtag = null;
+      deleteConfirm.disabled = true;
+      deleteName.textContent = target.title;
+      document.querySelector('#delete-title').textContent = copy.deleteTitle;
+      document.querySelector('#delete-description').textContent = copy.deleteDescription;
+      deleteConfirm.textContent = copy.deleteConfirm;
+      deleteCancel.textContent = copy.cancel;
+      setDeleteStatus(copy.checking);
+      deleteDialog.showModal();
+      deleteCancel.focus();
+      try {
+        const response = await fetch(`/api/documents/${encodeURIComponent(target.id)}`);
+        if (deleteTarget !== target || !deleteDialog.open) return;
+        if (response.status === 404) { setDeleteStatus(copy.notFound,'alert'); return; }
+        if (!response.ok) { setDeleteStatus(copy.deleteLoadError,'alert'); return; }
+        const current = await response.json();
+        if (deleteTarget !== target || !deleteDialog.open) return;
+        if (typeof current?.title === 'string') {
+          target.title = current.title;
+          deleteName.textContent = target.title;
+        }
+        const etag = response.headers?.get?.('ETag');
+        if (!etag) { setDeleteStatus(copy.etagMissing,'alert'); return; }
+        deleteEtag = etag;
+        setDeleteStatus('');
+        deleteConfirm.disabled = false;
+      } catch {
+        if (deleteTarget === target && deleteDialog.open) setDeleteStatus(copy.deleteLoadError,'alert');
+      }
+    };
+    deleteDialog.addEventListener('close',() => {
+      deleteTarget = null;
+      deleteEtag = null;
+      deleteInFlight = false;
+      deleteCancel.disabled = false;
+      deleteConfirm.disabled = true;
+      deleteName.textContent = '';
+      setDeleteStatus('');
+    });
+    deleteDialog.addEventListener('cancel',event => {
+      if (deleteInFlight) event.preventDefault();
+    });
+    deleteCancel.addEventListener('click',() => deleteDialog.close());
+    deleteConfirm.addEventListener('click',async () => {
+      if (!deleteTarget || !deleteEtag || deleteConfirm.disabled) return;
+      const target = deleteTarget;
+      deleteInFlight = true;
+      deleteCancel.disabled = true;
+      deleteConfirm.disabled = true;
+      setDeleteStatus(copy.deleting);
+      try {
+        const response = await fetch(`/api/documents/${encodeURIComponent(target.id)}`, {method:'DELETE',headers:{'If-Match':deleteEtag}});
+        if (deleteTarget !== target || !deleteDialog.open) return;
+        if (response.status === 409) { deleteInFlight = false; deleteCancel.disabled = false; setDeleteStatus(copy.conflict,'alert'); return; }
+        if (response.status === 404) { deleteInFlight = false; deleteCancel.disabled = false; setDeleteStatus(copy.notFound,'alert'); return; }
+        if (!response.ok) {
+          const detail = await responseError(response);
+          if (deleteTarget !== target || !deleteDialog.open) return;
+          deleteInFlight = false;
+          deleteCancel.disabled = false;
+          setDeleteStatus(`${copy.deleteError} ${detail}`,'alert');
+          deleteConfirm.disabled = false;
+          return;
+        }
+        deleteDialog.close();
+        await refresh();
+      } catch (error) {
+        if (deleteTarget === target && deleteDialog.open) {
+          deleteInFlight = false;
+          deleteCancel.disabled = false;
+          setDeleteStatus(`${copy.deleteError} ${error.message}`,'alert');
+          deleteConfirm.disabled = false;
+        }
+      }
+    });
+    search.addEventListener('input',() => { query = search.value; renderRows(); });
+    languageSelect.addEventListener('change',() => {
+      if (!languages.has(languageSelect.value)) return;
+      languagePreference = languageSelect.value;
+      try { localStorage.setItem(languageKey,languagePreference); } catch {}
+      applyLanguage();
+    });
     input.addEventListener('change', async () => {
       const file = input.files?.[0]; if (!file) return;
-      status.textContent = 'HTML을 여는 중';
+      status.textContent = language === 'ko' ? 'HTML을 여는 중…' : 'Opening HTML…';
       try {
         const source = await file.text();
         const response = await fetch('/api/documents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: file.name.replace(/\.html?$/i, '') || 'Untitled', html: source }) });
         if (!response.ok) throw new Error(await responseError(response));
-        location.href = `/editor/${(await response.json()).id}`;
-      } catch (error) { status.textContent = `열지 못했습니다: ${error.message}`; input.value = ''; }
+        location.href = `/editor/${encodeURIComponent((await response.json()).id)}`;
+      } catch (error) { status.textContent = `${language === 'ko' ? '파일을 열지 못했습니다:' : 'Could not open this file:'} ${error.message}`; input.value = ''; }
     });
+    applyLanguage();
     refresh(); return;
   }
   const title = document.querySelector('#document-title'), save = document.querySelector('#save'), status = document.querySelector('#save-status'), dirtyStatus = document.querySelector('#dirty-status'), saveLabel = document.querySelector('#save-label'), frame = document.querySelector('#document-frame');
+  if (document.head?.append) { const languageLoader = document.createElement('script'); languageLoader.src = '/app/language.js'; languageLoader.onload = () => window.naiSlideformLanguage?.start(frame); document.head.append(languageLoader); }
   const presentationButton = document.querySelector('#presentation-toggle'), presentationStatus = document.querySelector('#presentation-status');
   const presentationMessage = document.querySelector('#presentation-message');
   if (typeof MutationObserver !== 'undefined') new MutationObserver(() => { status.title = status.textContent; }).observe(status, { childList:true, characterData:true, subtree:true });

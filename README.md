@@ -42,9 +42,19 @@ npx skills add wooseokjeon28-alt/slideform --skill slideform
 
 두 번째 요청에는 편집 링크도 붙여 주세요. 차트를 만들 때는 별도로 설치된 [Diagram Design](https://github.com/cathrynlavery/diagram-design)이 있으면 함께 사용합니다.
 
+## 문서와 페이지
+
+문서 목록의 지구본 메뉴에서 시스템 언어, English 또는 한국어를 선택합니다. 시스템 언어가 한국어가 아니면 영어를 사용합니다. 사용자 문서의 제목과 본문은 번역하지 않습니다.
+
+- 검색창에 제목 일부를 입력하면 목록을 좁힐 수 있습니다.
+- 문서 행의 휴지통은 문서 전체를 대상으로 합니다. 확인한 문서는 `.workspace/trash/`로 이동합니다.
+- 편집기 왼쪽 아래 ＋로 한 장을 추가하고 썸네일을 드래그해 순서를 바꿉니다. 썸네일에 마우스를 올려 ×를 누르거나 썸네일에 포커스가 있을 때 Backspace를 누르면 해당 장을 삭제할 수 있습니다.
+
+페이지를 추가하거나 이동하거나 삭제하면 문서가 저장되고 편집기가 다시 열립니다. 이전 편집의 실행 취소 기록은 초기화됩니다. 한 장만 남았거나 해당 장에 코멘트가 있으면 삭제할 수 없습니다. 페이지 구조 변경은 각 장이 같은 부모 아래에 있는 Slideform 문서에서 지원합니다.
+
 ## 발표
 
-상단 ▶를 누르면 현재 장이 브라우저 안을 채웁니다. ←와 →로 이동하고 Esc로 돌아옵니다. C나 ㅊ을 누르면 현재 장에서 코멘트를 남길 수 있습니다.
+상단 ▶를 누르면 현재 장이 브라우저 안을 채웁니다. ←와 →로 이동하고 Esc로 돌아옵니다. 마우스를 움직이면 오른쪽 위에 종료 버튼 ×가 나타납니다. 버튼 밖에서 3초간 움직이지 않으면 다시 숨겨집니다. C나 ㅊ을 누르면 현재 장에서 코멘트를 남길 수 있습니다.
 
 ## Windows (PowerShell)
 
@@ -84,4 +94,4 @@ Linux는 실행 검증 전입니다. 포트 변경 시 Windows PowerShell은 `$e
 
 ## 시작 예제
 
-문서 목록에서 “시작 예제 복사”를 선택하세요. 텍스트를 바꾸려면 글자를 더블클릭해 편집 모드로 들어간 뒤, macOS에서는 Command+A, Windows/Linux에서는 Ctrl+A로 해당 텍스트를 선택하고 입력합니다. 예제는 [SAMPLE-USAGE.ko.md](examples/SAMPLE-USAGE.ko.md) 메모에 따라 제품 편집기에서 각 텍스트, 도형, 선을 편집하고 저장 후 다시 열어 확인할 수 있도록 구성했습니다. 이 샘플 파일의 upstream MIT 고지는 [SAMPLE-LICENSE.txt](examples/SAMPLE-LICENSE.txt)에 있습니다. 제품 코드에는 새 라이선스를 부여하지 않았습니다. CSS keyframe/transition 애니메이션이 있는 문서는 상단의 “더 보기” → “미리보기”에서 확인할 수 있고, 이미지와 PDF에는 정지 상태가 담깁니다. JavaScript 타임라인 애니메이션의 재생·기록은 보장하지 않습니다.
+문서 목록에서 HTML 열기 버튼을 누르고 `examples/sample-flowchart.html`을 선택하세요. 텍스트를 바꾸려면 글자를 더블클릭해 편집 모드로 들어간 뒤, macOS에서는 Command+A, Windows/Linux에서는 Ctrl+A로 해당 텍스트를 선택하고 입력합니다. 예제는 [SAMPLE-USAGE.ko.md](examples/SAMPLE-USAGE.ko.md) 메모에 따라 제품 편집기에서 각 텍스트, 도형, 선을 편집하고 저장 후 다시 열어 확인할 수 있도록 구성했습니다. 이 샘플 파일의 upstream MIT 고지는 [SAMPLE-LICENSE.txt](examples/SAMPLE-LICENSE.txt)에 있습니다. 제품 코드에는 새 라이선스를 부여하지 않았습니다. CSS keyframe/transition 애니메이션이 있는 문서는 상단의 “더 보기” → “미리보기”에서 확인할 수 있고, 이미지와 PDF에는 정지 상태가 담깁니다. JavaScript 타임라인 애니메이션의 재생·기록은 보장하지 않습니다.
