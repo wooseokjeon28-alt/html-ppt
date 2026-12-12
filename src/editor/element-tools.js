@@ -21,6 +21,10 @@
   const handled = new WeakSet();
   const textTags = new Set(['div','section','article','figure','h1','h2','h3','p','span','strong','b','small','li','td','th']);
   const styleFields = ['position','left','top','width','height','maxWidth','maxHeight','minWidth','minHeight','transform','fontSize','fontFamily','fontWeight','fontStyle','lineHeight','letterSpacing','textAlign','textDecoration','textTransform','textIndent','whiteSpace','wordBreak','overflowWrap','color','backgroundColor','border','borderColor','borderWidth','borderStyle','borderRadius','objectFit','objectPosition','opacity','padding','margin','boxSizing','display','overflow','pointerEvents','zIndex','fill','stroke','strokeWidth'];
+  function contextMenuPoint(x,y,menuRect,viewport,pad=8){
+    const maxLeft=Math.max(pad,viewport.width-menuRect.width-pad),maxTop=Math.max(pad,viewport.height-menuRect.height-pad);
+    return {left:Math.max(pad,Math.min(Number(x)||0,maxLeft)),top:Math.max(pad,Math.min(Number(y)||0,maxTop))};
+  }
   const announce = message => { if (status) status.textContent = message || ''; };
   function announceError(error, fallback) {
     const message = error?.message || fallback;
@@ -614,56 +618,78 @@
     return true;
   }
   window.naiElementTools={handlePointerDown,duplicateLayoutSelection,prepareImageDataURL,cancelPending(){ if(!draw&&!duplicate)return false; end(null,true); return true; },orderHelpers:{makesStackingContext,comparePaintNodes,stackingContextParent}};
-  const orderWrap=document.createElement('div');orderWrap.className='nai-order-tool';orderWrap.dataset.toolModeUi='';
-  orderWrap.innerHTML='<button type="button" id="nai-order-toggle" aria-label="레이어 순서" title="레이어 순서" aria-haspopup="menu" aria-expanded="false" hidden><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 5h9M3 10h14M3 15h9M14 3l3 2-3 2M6 13l-3 2 3 2"/></svg></button><div id="nai-order-menu" role="menu" aria-label="레이어 순서" hidden><button type="button" role="menuitem" data-order-action="backward">뒤로</button><button type="button" role="menuitem" data-order-action="forward">앞으로</button><button type="button" role="menuitem" data-order-action="back">맨 뒤로</button><button type="button" role="menuitem" data-order-action="front">맨 앞으로</button></div>';
-  const orderToggle=orderWrap.querySelector('#nai-order-toggle'),orderMenu=orderWrap.querySelector('#nai-order-menu'),orderButtons=[...(orderMenu?.querySelectorAll?.('[data-order-action]')||[])];
-  document.querySelector('.editor-toolbar .toolbar-actions')?.append(orderWrap);
-  function refreshOrderMenu() {
-    if(!orderToggle||!orderMenu)return;
-    const layout=window.naiLayoutEditor, state=layout?.orderAvailability?.();
-    orderToggle.hidden=!state?.selected;
-    orderToggle.disabled=!!state?.disabled;
-    orderToggle.title=state?.reason||'레이어 순서';
-    orderButtons.forEach(button=>{const item=state?.actions?.[button.dataset.orderAction];button.disabled=!item||item.disabled;button.title=item?.reason||button.textContent;});
-    if(!state?.selected||state.disabled)closeOrderMenu(false);
+  let contextLanguage='en';
+  try { const preference=localStorage.getItem('slideform.language'),locale=preference&&preference!=='system'?preference:navigator.language||'en';contextLanguage=locale.toLowerCase().startsWith('ko')?'ko':'en'; }
+  catch { try { contextLanguage=(navigator.language||'en').toLowerCase().startsWith('ko')?'ko':'en'; } catch {} }
+  const contextLabels=contextLanguage==='ko'
+    ? {menu:'개체 메뉴',order:'레이어 순서',align:'정렬 및 분배',backward:'뒤로',forward:'앞으로',back:'맨 뒤로',front:'맨 앞으로',left:'왼쪽 맞춤',top:'위쪽 맞춤',center:'가운데 맞춤',middle:'세로 가운데',right:'오른쪽 맞춤',bottom:'아래쪽 맞춤',distributeX:'가로 분배',distributeY:'세로 분배'}
+    : {menu:'Object actions',order:'Layer order',align:'Align and distribute',backward:'Send backward',forward:'Bring forward',back:'Send to back',front:'Bring to front',left:'Align left',top:'Align top',center:'Center horizontally',middle:'Center vertically',right:'Align right',bottom:'Align bottom',distributeX:'Distribute horizontally',distributeY:'Distribute vertically'};
+  const contextMenu=document.createElement('div');contextMenu.id='nai-element-context-menu';contextMenu.className='nai-order-tool nai-element-context-menu';contextMenu.dataset.toolModeUi='';contextMenu.setAttribute('role','menu');contextMenu.setAttribute('aria-label',contextLabels.menu);contextMenu.hidden=true;
+  contextMenu.innerHTML=`<div data-context-order role="group" aria-label="${contextLabels.order}"><strong aria-hidden="true">${contextLabels.order}</strong><button type="button" role="menuitem" data-order-action="backward">${contextLabels.backward}</button><button type="button" role="menuitem" data-order-action="forward">${contextLabels.forward}</button><button type="button" role="menuitem" data-order-action="back">${contextLabels.back}</button><button type="button" role="menuitem" data-order-action="front">${contextLabels.front}</button></div><div data-context-align role="group" aria-label="${contextLabels.align}" hidden><strong aria-hidden="true">${contextLabels.align}</strong><button type="button" role="menuitem" data-align-action="left">${contextLabels.left}</button><button type="button" role="menuitem" data-align-action="top">${contextLabels.top}</button><button type="button" role="menuitem" data-align-action="center">${contextLabels.center}</button><button type="button" role="menuitem" data-align-action="middle">${contextLabels.middle}</button><button type="button" role="menuitem" data-align-action="right">${contextLabels.right}</button><button type="button" role="menuitem" data-align-action="bottom">${contextLabels.bottom}</button><button type="button" role="menuitem" data-align-action="distribute-horizontal">${contextLabels.distributeX}</button><button type="button" role="menuitem" data-align-action="distribute-vertical">${contextLabels.distributeY}</button></div>`;
+  const orderButtons=[...contextMenu.querySelectorAll('[data-order-action]')],alignButtons=[...contextMenu.querySelectorAll('[data-align-action]')],orderSection=contextMenu.querySelector('[data-context-order]'),alignSection=contextMenu.querySelector('[data-context-align]');
+  let contextReturnFocus=null,contextMenuMounted=false;
+  function refreshContextMenu(){
+    const layout=window.naiLayoutEditor, order=layout?.orderAvailability?.(), align=layout?.alignmentAvailability?.();
+    orderSection.hidden=!(order?.selected>0);
+    alignSection.hidden=(align?.selected||0)<2;
+    orderButtons.forEach(button=>{const item=order?.actions?.[button.dataset.orderAction];button.disabled=!item||item.disabled;button.title=item?.reason||button.textContent;});
+    alignButtons.forEach(button=>{const item=align?.actions?.[button.dataset.alignAction];button.disabled=!item||item.disabled;button.title=item?.reason||button.textContent;});
+    return !orderSection.hidden||!alignSection.hidden;
   }
-  function closeOrderMenu(returnFocus) { if(!orderToggle||!orderMenu)return;orderMenu.hidden=true;orderToggle.setAttribute('aria-expanded','false');if(returnFocus)orderToggle.focus(); }
-  function openOrderMenu(focusFirst=false) { refreshOrderMenu();if(orderToggle.hidden||orderToggle.disabled)return;orderMenu.hidden=false;orderToggle.setAttribute('aria-expanded','true');if(focusFirst)orderButtons.find(button=>!button.disabled)?.focus(); }
-  if(orderToggle&&orderMenu){
-    orderToggle.addEventListener('click',()=>orderMenu.hidden?openOrderMenu():closeOrderMenu(false));
-    orderToggle.addEventListener('keydown',event=>{if(event.key==='ArrowDown'){event.preventDefault();openOrderMenu(true);}else if(event.key==='Escape'&&!orderMenu.hidden){event.preventDefault();closeOrderMenu(true);}});
-    orderMenu.addEventListener('click',event=>{const button=event.target.closest('[data-order-action]');if(!button||button.disabled)return;try{window.naiLayoutEditor?.orderSelection?.(button.dataset.orderAction);}catch(error){window.naiToolModeStatus?.announce?.(error?.message||'순서를 바꿀 수 없습니다.');}closeOrderMenu(true);refreshOrderMenu();});
-    orderMenu.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeOrderMenu(true);}});
-    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!orderMenu.hidden){event.preventDefault();event.stopImmediatePropagation();closeOrderMenu(true);}},true);
-    orderWrap.addEventListener('focusout',event=>{if(!orderWrap.contains(event.relatedTarget))closeOrderMenu(false);});
-    document.addEventListener('pointerdown',event=>{if(!orderWrap.contains(event.target)&&!orderMenu.hidden)closeOrderMenu(false);},true);
-    ['nai-layout-selection-change','nai-line-selected','nai-image-mode-change','nai-text-selection-change','nai-layout-change'].forEach(type=>window.addEventListener(type,refreshOrderMenu));
+  function closeContextMenu(returnFocus=false){if(contextMenu.hidden)return;contextMenu.hidden=true;if(returnFocus)contextReturnFocus?.focus?.();contextReturnFocus=null;}
+  function openContextMenuAt(x,y,focusTarget=null){
+    if(!refreshContextMenu())return false;
+    if(!contextMenuMounted){document.body?.append?.(contextMenu);contextMenuMounted=true;}
+    contextReturnFocus=focusTarget;
+    contextMenu.hidden=false;contextMenu.style.left='0px';contextMenu.style.top='0px';
+    const rect=contextMenu.getBoundingClientRect(),viewport={width:window.innerWidth||document.documentElement.clientWidth,height:window.innerHeight||document.documentElement.clientHeight},point=contextMenuPoint(x,y,rect,viewport);
+    contextMenu.style.left=`${point.left}px`;
+    contextMenu.style.top=`${point.top}px`;
+    contextMenu.querySelector('button:not(:disabled)')?.focus?.();
+    return true;
   }
-  refreshOrderMenu();
-  const alignWrap=document.createElement('div');alignWrap.className='nai-align-tool';alignWrap.dataset.toolModeUi='';
-  alignWrap.innerHTML='<button type="button" id="nai-align-toggle" aria-label="정렬 및 분배" title="정렬 및 분배" aria-haspopup="menu" aria-expanded="false" hidden><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 3v14M7 5h10M7 10h7M7 15h10"/></svg></button><div id="nai-align-menu" role="menu" aria-label="정렬 및 분배" hidden><button type="button" role="menuitem" data-align-action="left">왼쪽 맞춤</button><button type="button" role="menuitem" data-align-action="top">위쪽 맞춤</button><button type="button" role="menuitem" data-align-action="center">가운데 맞춤</button><button type="button" role="menuitem" data-align-action="middle">세로 가운데</button><button type="button" role="menuitem" data-align-action="right">오른쪽 맞춤</button><button type="button" role="menuitem" data-align-action="bottom">아래쪽 맞춤</button><button type="button" role="menuitem" data-align-action="distribute-horizontal">가로 분배</button><button type="button" role="menuitem" data-align-action="distribute-vertical">세로 분배</button></div>';
-  const alignToggle=alignWrap.querySelector('#nai-align-toggle'),alignMenu=alignWrap.querySelector('#nai-align-menu'),alignButtons=[...alignMenu.querySelectorAll('[data-align-action]')];
-  document.querySelector('.editor-toolbar .toolbar-actions')?.append(alignWrap);
-  function refreshAlignMenu(){
-    if(!alignToggle||!alignMenu)return;
-    const state=window.naiLayoutEditor?.alignmentAvailability?.();
-    alignToggle.hidden=(state?.selected||0)<2;alignToggle.disabled=!!state?.disabled;
-    alignButtons.forEach(button=>{const item=state?.actions?.[button.dataset.alignAction];button.disabled=!item||item.disabled;button.title=item?.reason||button.textContent;});
-    if(alignToggle.hidden||state?.disabled)closeAlignMenu(false);
+  function contextSelectionRect(entries){
+    const rects=entries.map(entry=>entry.node?.getBoundingClientRect?.()).filter(rect=>rect&&[rect.left,rect.right,rect.top,rect.bottom].every(Number.isFinite));
+    if(!rects.length)return null;
+    return {left:Math.min(...rects.map(rect=>rect.left)),right:Math.max(...rects.map(rect=>rect.right)),top:Math.min(...rects.map(rect=>rect.top)),bottom:Math.max(...rects.map(rect=>rect.bottom))};
   }
-  function closeAlignMenu(returnFocus){if(!alignToggle||!alignMenu)return;alignMenu.hidden=true;alignToggle.setAttribute('aria-expanded','false');if(returnFocus)alignToggle.focus();}
-  function openAlignMenu(focusFirst=false){refreshAlignMenu();if(alignToggle.hidden||alignToggle.disabled)return;alignMenu.hidden=false;alignToggle.setAttribute('aria-expanded','true');if(focusFirst)alignButtons.find(button=>!button.disabled)?.focus();}
-  if(alignToggle&&alignMenu){
-    alignToggle.addEventListener('click',()=>alignMenu.hidden?openAlignMenu(true):closeAlignMenu(false));
-    alignToggle.addEventListener('keydown',event=>{if(event.key==='ArrowDown'){event.preventDefault();openAlignMenu(true);}else if(event.key==='Escape'&&!alignMenu.hidden){event.preventDefault();closeAlignMenu(true);}});
-    alignMenu.addEventListener('click',event=>{const button=event.target.closest('[data-align-action]');if(!button||button.disabled)return;try{window.naiLayoutEditor?.alignSelection?.(button.dataset.alignAction);}catch(error){window.naiToolModeStatus?.announce?.(error?.message||'정렬할 수 없습니다.');}closeAlignMenu(true);refreshAlignMenu();});
-    alignMenu.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeAlignMenu(true);}});
-    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!alignMenu.hidden){event.preventDefault();event.stopImmediatePropagation();closeAlignMenu(true);}},true);
-    alignWrap.addEventListener('focusout',event=>{if(!alignWrap.contains(event.relatedTarget))closeAlignMenu(false);});
-    document.addEventListener('pointerdown',event=>{if(!alignWrap.contains(event.target)&&!alignMenu.hidden)closeAlignMenu(false);},true);
-    ['nai-layout-selection-change','nai-line-selected','nai-image-mode-change','nai-text-selection-change','nai-layout-change','nai-edit-history-change'].forEach(type=>window.addEventListener(type,refreshAlignMenu));
-  }
-  refreshAlignMenu();
+  document.addEventListener('contextmenu',event=>{
+    if(editableTarget(event.target)||blocked()||event.target?.closest?.('[data-tool-mode-ui],#nai-element-context-menu'))return;
+    const hit=window.naiLayoutEditor?.entryForTarget?.(event.target,event);
+    if(!hit)return;
+    const selections=rootsForSelection();
+    if(!selections.includes(hit))window.naiLayoutEditor?.selectNodes?.([hit.node]);
+    if(!refreshContextMenu())return;
+    event.preventDefault();
+    openContextMenuAt(event.clientX,event.clientY,event.target instanceof Element?event.target:null);
+  },true);
+  document.addEventListener('keydown',event=>{
+    if(event.repeat||editableTarget(event.target)||blocked())return;
+    const isContext=event.key==='ContextMenu'||event.key==='F10'&&event.shiftKey;
+    if(!isContext)return;
+    const selections=rootsForSelection();
+    if(!selections.length)return;
+    const rect=contextSelectionRect(selections);if(!rect)return;
+    if(openContextMenuAt(rect.right,rect.bottom,selections[0].node)){event.preventDefault();event.stopImmediatePropagation();}
+  },true);
+  contextMenu.addEventListener('click',event=>{
+    const order=event.target.closest?.('[data-order-action]'),align=event.target.closest?.('[data-align-action]');
+    if(order&&!order.disabled){try{window.naiLayoutEditor?.orderSelection?.(order.dataset.orderAction);}catch(error){window.naiToolModeStatus?.announce?.(error?.message||'순서를 바꿀 수 없습니다.');}}
+    else if(align&&!align.disabled){try{window.naiLayoutEditor?.alignSelection?.(align.dataset.alignAction);}catch(error){window.naiToolModeStatus?.announce?.(error?.message||'정렬할 수 없습니다.');}}
+    else return;
+    closeContextMenu(false);
+  });
+  contextMenu.addEventListener('keydown',event=>{
+    const items=[...contextMenu.querySelectorAll('button:not(:disabled)')];
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeContextMenu(true);return;}
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+    event.preventDefault();
+    const index=items.indexOf(document.activeElement),next=event.key==='Home'?0:event.key==='End'?items.length-1:event.key==='ArrowDown'?(index+1)%items.length:(index-1+items.length)%items.length;
+    items[next]?.focus?.();
+  });
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!contextMenu.hidden){event.preventDefault();event.stopImmediatePropagation();closeContextMenu(true);}},true);
+  document.addEventListener('pointerdown',event=>{if(!contextMenu.contains(event.target)&&!contextMenu.hidden)closeContextMenu(false);},true);
+  contextMenu.addEventListener('focusout',event=>{if(!contextMenu.contains(event.relatedTarget))closeContextMenu(false);});
   function moveDuplicate(event) {
     if(!duplicate||event.pointerId!==duplicate.pointerId)return;
     const at=point(duplicate.slide,event);let dx=at.x-duplicate.start.x,dy=at.y-duplicate.start.y;

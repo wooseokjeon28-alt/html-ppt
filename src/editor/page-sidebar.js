@@ -22,16 +22,19 @@
   };
   const number = index => String(index + 1).padStart(2, '0');
   const visible = button => {
-    const item = button.getBoundingClientRect(), rail = sidebar?.getBoundingClientRect();
+    const item = button.getBoundingClientRect(), rail = list.getBoundingClientRect();
     return !rail || (item.width > 0 && item.height > 0 && item.bottom > rail.top && item.top < rail.bottom && item.right > rail.left && item.left < rail.right);
   };
+  const thumbWidths = new WeakMap();
+  let revealActiveThumbnail = () => {};
   const thumbnailObserver = window.IntersectionObserver ? new IntersectionObserver(entries => {
     entries.forEach(entry => {
       if (!entry.isIntersecting || !visible(entry.target)) return;
       thumbnailObserver.unobserve(entry.target);
-      if (!entry.target.querySelector('.page-thumbnail-preview > *')) entry.target.refresh();
+      const preview = entry.target.querySelector('.page-thumbnail-preview');
+      if (!preview?.querySelector(':scope > *') || thumbWidths.get(preview) !== Math.round(preview.clientWidth)) entry.target.refresh();
     });
-  }, { root: sidebar }) : null;
+  }, { root: list }) : null;
   const items = pages.map((page, index) => {
     const item = document.createElement('li');
     item.dataset.pageIndex = String(index);
@@ -100,14 +103,28 @@
       clone.inert = true;
       clone.setAttribute('aria-hidden', 'true');
       preview.append(clone);
-      const scale = preview.clientWidth / (slide.offsetWidth || 1123);
-      preview.style.height = `${(slide.offsetHeight || 794) * scale}px`;
+      const slideStyle = getComputedStyle(slide);
+      const slideWidth = Number.parseFloat(slideStyle.width) || slide.offsetWidth || 1123;
+      const slideHeight = Number.parseFloat(slideStyle.height) || slide.offsetHeight || 794;
+      preview.style.aspectRatio = `${slideWidth} / ${slideHeight}`;
+      const scale = preview.clientWidth / slideWidth;
+      preview.style.height = `${slideHeight * scale}px`;
       preview.style.setProperty('--thumb-scale', String(scale));
+      if (preview.clientWidth > 0) thumbWidths.set(preview, Math.round(preview.clientWidth));
+      if (page.classList.contains('active')) requestAnimationFrame(() => requestAnimationFrame(revealActiveThumbnail));
     };
     if (page.classList.contains('active')) button.refresh();
     else thumbnailObserver?.observe(button);
     return button;
   });
+  const previewResizer = window.ResizeObserver ? new ResizeObserver(entries => entries.forEach(entry => {
+    const button = entry.target.closest('.page-thumbnail');
+    const width = Math.round(entry.contentRect.width);
+    if (!button || width < 1 || thumbWidths.get(entry.target) === width || !visible(button)) return;
+    button.refresh();
+  })) : null;
+  items.forEach(button => previewResizer?.observe(button.querySelector('.page-thumbnail-preview')));
+  if (!previewResizer) window.addEventListener('resize', () => items.forEach(button => button.refresh()));
   const addButton = document.createElement('button');
   addButton.id = 'page-add';
   addButton.type = 'button';
@@ -118,7 +135,18 @@
   status.className = 'page-management-status';
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  list.after(addButton, status);
+  const addRow = document.createElement('li');
+  addRow.className = 'page-add-row';
+  addRow.append(addButton);
+  list.append(addRow);
+  list.after(status);
+  revealActiveThumbnail = () => {
+    const activeIndex = pages.findIndex(page => page.classList.contains('active'));
+    if (activeIndex < 0) return;
+    const button = items[activeIndex];
+    if (activeIndex === pages.length - 1) list.scrollTop = Math.max(0, list.scrollHeight - list.clientHeight);
+    else button.scrollIntoView({ block:'nearest' });
+  };
   const editKeys = ['nai-text-styles-2027-v1','nai-text-content-2027-v1','nai-image-styles-2027-v1','nai-background-styles-2027-v1','nai-line-styles-2027-v1','nai-layout-styles-2027-v1','nai-elements-2027-v1','nai-comments-2027-v1'];
   const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(',')}]` : value && typeof value === 'object'
     ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
@@ -184,7 +212,7 @@
     if (!sourcePages.length || sourcePages.some(page => !page.querySelector('.slide'))) throw new Error(text.stale);
     return { parsed, root, sourcePages };
   };
-  const persistPages = async (change, selectedId, selectedIndex) => {
+  const persistPages = async (change, selectedId, selectedIndex, focusId) => {
     if (operationBusy) return;
     operationBusy = true;
     addButton.disabled = true;
@@ -214,6 +242,7 @@
       if (response.status === 409) throw new Error(text.stale);
       if (!response.ok) throw new Error((await response.text()).slice(0, 240) || text.failed);
       report(text.saved);
+      if (focusId) try { sessionStorage.setItem(`nai-page-focus:${id}`, focusId); } catch {}
       location.reload();
     } catch (error) {
       history.replaceState(null, '', previousHash || location.pathname + location.search);
@@ -267,10 +296,7 @@
   };
   const reorderPage = (from, to) => {
     if (from === to || from < 0 || to < 0 || from >= pages.length || to >= pages.length) return;
-    const activePage = pages.find(page => page.classList.contains('active'));
-    const selectedId = activePage?.dataset.editorId || '';
-    const selectedIndex = pages.indexOf(activePage);
-    const targetIndex = activePage === pages[from] ? to : selectedIndex > from && selectedIndex <= to ? selectedIndex - 1 : selectedIndex < from && selectedIndex >= to ? selectedIndex + 1 : selectedIndex;
+    const selectedId = pages[from].dataset.editorId || '';
     persistPages(({ sourcePages, edits }) => {
       const target = sourcePages[to];
       const [page] = sourcePages.splice(from, 1);
@@ -279,7 +305,7 @@
       parent.insertBefore(page, to > from ? target.nextSibling : target);
       const positions = new Map(sourcePages.map((node, index) => [node.dataset.editorId, index]));
       for (const note of Object.values(edits['nai-comments-2027-v1'] || {})) if (positions.has(note.pageId)) note.pageIndex = positions.get(note.pageId);
-    }, selectedId, targetIndex < 0 ? selectedIndex : targetIndex);
+    }, selectedId, to, selectedId);
   };
   const closeConfirmations = except => items.forEach((button, index) => { if (index !== except) button.parentElement.querySelector('.page-delete-confirmation').hidden = true; });
   items.forEach((button, index) => {
@@ -294,54 +320,106 @@
   addButton.addEventListener('click', addPage);
   let pointerDrag = null;
   let suppressDragClick = false;
-  const clearDropMarkers = () => list.querySelectorAll('.drop-before,.drop-after').forEach(item => item.classList.remove('drop-before','drop-after'));
+  const dropIndicator = document.createElement('li');
+  dropIndicator.className = 'page-drop-indicator';
+  dropIndicator.setAttribute('aria-hidden', 'true');
+  const clearDropMarkers = () => dropIndicator.remove();
   const markDropTarget = (x, y) => {
-    clearDropMarkers();
-    const target = document.elementFromPoint(x, y)?.closest?.('li[data-page-index]');
-    if (!target || target === pointerDrag?.item) { if (pointerDrag) pointerDrag.target = null; return; }
-    const after = y >= target.getBoundingClientRect().top + target.offsetHeight / 2;
-    target.classList.add(after ? 'drop-after' : 'drop-before');
-    pointerDrag.target = target;
-    pointerDrag.after = after;
+    if (!pointerDrag) return;
+    const rows = [...list.querySelectorAll(':scope > li[data-page-index]')];
+    let gap = 0;
+    while (gap < rows.length && y >= rows[gap].getBoundingClientRect().top + rows[gap].getBoundingClientRect().height / 2) gap++;
+    pointerDrag.gap = gap;
+    const next = rows[gap] || addRow;
+    list.insertBefore(dropIndicator, next);
+  };
+  const updateDragGhost = (x, y) => {
+    const ghost = pointerDrag?.ghost;
+    if (!ghost) return;
+    const { width, height } = ghost.getBoundingClientRect();
+    const left = Math.max(8, Math.min(x + 14, window.innerWidth - width - 8));
+    const below = y + 14 + height <= window.innerHeight - 8;
+    const top = below ? y + 14 : y - height - 14;
+    ghost.style.left = `${left}px`;
+    ghost.style.top = `${Math.max(8, Math.min(top, window.innerHeight - height - 8))}px`;
+  };
+  const autoScroll = () => {
+    const drag = pointerDrag;
+    if (!drag?.active) return;
+    const bounds = list.getBoundingClientRect();
+    if (drag.x < bounds.left || drag.x > bounds.right || drag.y < bounds.top || drag.y > bounds.bottom) { drag.scrollFrame = 0; return; }
+    const edge = 44;
+    let velocity = 0;
+    if (drag.y < bounds.top + edge) velocity = -Math.ceil((bounds.top + edge - drag.y) / 5);
+    else if (drag.y > bounds.bottom - edge) velocity = Math.ceil((drag.y - (bounds.bottom - edge)) / 5);
+    if (velocity) {
+      const before = list.scrollTop;
+      list.scrollTop += Math.max(-22, Math.min(22, velocity));
+      if (before !== list.scrollTop) markDropTarget(drag.x, drag.y);
+      drag.scrollFrame = requestAnimationFrame(autoScroll);
+    } else drag.scrollFrame = 0;
   };
   const endPointerDrag = (event, cancelled = false) => {
     if (!pointerDrag || (event?.pointerId != null && pointerDrag.id !== event.pointerId)) return;
     const drag = pointerDrag;
     pointerDrag = null;
+    if (drag.scrollFrame) cancelAnimationFrame(drag.scrollFrame);
     try { if (drag.captureTarget?.hasPointerCapture?.(drag.id)) drag.captureTarget.releasePointerCapture(drag.id); } catch {}
     drag.item.classList.remove('is-dragging');
+    drag.ghost?.remove();
     clearDropMarkers();
-    if (!cancelled && drag.active) {
+    const bounds = list.getBoundingClientRect();
+    const insideList = event && event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
+    if (!cancelled && drag.active && insideList && Number.isInteger(drag.gap)) {
       suppressDragClick = true;
       setTimeout(() => { suppressDragClick = false; }, 0);
       const from = Number(drag.item.dataset.pageIndex);
-      let to = drag.target ? Number(drag.target.dataset.pageIndex) : from;
-      if (drag.after) to += 1;
+      let to = drag.gap;
       if (to > from) to -= 1;
-      reorderPage(from, to);
+      if (to !== from) {
+        reorderPage(from, to);
+      }
     }
   };
   list.addEventListener('pointerdown', event => {
     const thumb = event.target.closest?.('.page-thumbnail');
     const item = thumb?.closest('li[data-page-index]');
     if (!item || event.button !== 0 || !event.isPrimary || operationBusy || window.naiEditHistory?.isBusy) return;
-    pointerDrag = { item, captureTarget:thumb, id:event.pointerId, x:event.clientX, y:event.clientY, active:false, target:null, after:false };
+    pointerDrag = { item, captureTarget:thumb, id:event.pointerId, x:event.clientX, y:event.clientY, startX:event.clientX, startY:event.clientY, gap:null, active:false, scrollFrame:0, ghost:null };
   });
   list.addEventListener('pointermove', event => {
     if (!pointerDrag || pointerDrag.id !== event.pointerId) return;
-    const dx = event.clientX - pointerDrag.x, dy = event.clientY - pointerDrag.y;
+    pointerDrag.x = event.clientX;
+    pointerDrag.y = event.clientY;
+    const dx = event.clientX - pointerDrag.startX, dy = event.clientY - pointerDrag.startY;
     if (!pointerDrag.active && Math.hypot(dx, dy) < 8) return;
     if (!pointerDrag.active) {
       pointerDrag.active = true;
       pointerDrag.item.classList.add('is-dragging');
+      const ghost = document.createElement('div');
+      ghost.className = 'page-drag-ghost';
+      ghost.setAttribute('aria-hidden', 'true');
+      const preview = pointerDrag.item.querySelector('.page-thumbnail-preview')?.cloneNode(true);
+      const sourcePreviewWidth = pointerDrag.item.querySelector('.page-thumbnail-preview')?.getBoundingClientRect().width || 108;
+      ghost.style.width = `${Math.ceil(sourcePreviewWidth + 14)}px`;
+      preview?.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+      if (preview?.id) preview.removeAttribute('id');
+      const label = document.createElement('span');
+      label.textContent = pointerDrag.item.querySelector('.page-thumbnail')?.pageLabel?.textContent || '';
+      if (preview) ghost.append(preview);
+      ghost.append(label);
+      document.body.append(ghost);
+      pointerDrag.ghost = ghost;
       try { pointerDrag.captureTarget.setPointerCapture(event.pointerId); } catch {}
     }
     event.preventDefault();
-    markDropTarget(event.clientX, event.clientY);
+    updateDragGhost(event.clientX, event.clientY);
     const bounds = list.getBoundingClientRect();
-    if (event.clientY < bounds.top + 36) list.scrollTop -= 12;
-    else if (event.clientY > bounds.bottom - 36) list.scrollTop += 12;
+    if (event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom) markDropTarget(event.clientX, event.clientY);
+    else { pointerDrag.gap = null; clearDropMarkers(); }
+    if (!pointerDrag.scrollFrame) pointerDrag.scrollFrame = requestAnimationFrame(autoScroll);
   });
+  window.addEventListener('keydown', event => { if (event.key === 'Escape' && pointerDrag?.active) { event.preventDefault(); endPointerDrag(null, true); } }, true);
   list.addEventListener('pointerup', event => endPointerDrag(event));
   list.addEventListener('pointercancel', event => endPointerDrag(event, true));
   window.addEventListener('blur', () => endPointerDrag(null, true));
@@ -349,6 +427,15 @@
     if (!suppressDragClick) return;
     event.preventDefault(); event.stopImmediatePropagation(); suppressDragClick = false;
   }, true);
+  try {
+    const restoreKey = `nai-page-focus:${document.querySelector('meta[name="nai-document-id"]')?.content || ''}`;
+    const focusId = sessionStorage.getItem(restoreKey);
+    if (focusId) {
+      sessionStorage.removeItem(restoreKey);
+      const focusIndex = items.findIndex(button => button.parentElement.dataset.pageId === focusId);
+      if (focusIndex >= 0) requestAnimationFrame(() => items[focusIndex].focus({ preventScroll:true }));
+    }
+  } catch {}
   function update() {
     items.forEach((button, index) => {
       const active = pages[index].classList.contains('active');
@@ -367,8 +454,8 @@
         thumbnailObserver?.unobserve(button);
         button.refresh();
       }
-      if (active) button.scrollIntoView({ block:'nearest' });
     });
+    requestAnimationFrame(() => requestAnimationFrame(revealActiveThumbnail));
   }
   select.addEventListener('change', update);
   window.addEventListener('nai-page-change', update);
@@ -376,6 +463,7 @@
     const confirmation = event.target.closest?.('.page-delete-confirmation');
     if (event.key === 'Escape' && confirmation) {
       event.preventDefault();
+      event.stopImmediatePropagation();
       confirmation.hidden = true;
       confirmation.parentElement.querySelector('.page-thumbnail')?.focus();
       return;
@@ -383,6 +471,7 @@
     const focusedIndex = items.indexOf(document.activeElement);
     if (focusedIndex >= 0 && ['Backspace','Delete'].includes(event.key)) {
       event.preventDefault();
+      event.stopImmediatePropagation();
       closeConfirmations(focusedIndex);
       const confirmation = items[focusedIndex].parentElement.querySelector('.page-delete-confirmation');
       confirmation.hidden = false;
@@ -393,7 +482,7 @@
     const from = items.indexOf(document.activeElement);
     if (from < 0) return;
     const target = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : Math.max(0, Math.min(items.length - 1, from + (event.key === 'ArrowDown' ? 1 : -1)));
-    event.preventDefault(); items[target]?.focus();
+    event.preventDefault(); event.stopImmediatePropagation(); items[target]?.focus();
   });
   document.querySelector('#previous')?.addEventListener('click', update);
   document.querySelector('#next')?.addEventListener('click', update);

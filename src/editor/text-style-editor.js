@@ -34,6 +34,11 @@
     };
   }
   function nextTextBoxMode(current, horizontalResize) { return horizontalResize && current !== 'fixed' ? 'autoHeight' : 'fixed'; }
+  function actualTextAlignment(node) {
+    const style = getComputedStyle(node);
+    return style.textAlign === 'start' ? (style.direction === 'rtl' ? 'right' : 'left')
+      : style.textAlign === 'end' ? (style.direction === 'rtl' ? 'left' : 'right') : style.textAlign;
+  }
   function effectiveFontFamily(override, originalFamily) { return override || originalFamily; }
   function effectiveFontWeight(family, weight, originalWeight) {
     const allowed = familyWeights[family];
@@ -309,7 +314,7 @@
     <div class="text-style-primary-row"><label class="text-style-weight-field"><span class="visually-hidden">굵기</span><div class="text-style-weight-controls"><select id="text-style-weight" aria-label="글꼴 굵기"><option value="">Regular</option></select></div></label><label class="text-style-size-field"><span class="visually-hidden">크기</span><span class="text-style-size-controls"><span class="text-style-number"><input type="number" id="text-style-size" min="6" max="400" step="1" inputmode="decimal" aria-label="크기 (px)"><span class="text-style-unit" aria-hidden="true">px</span></span><select id="text-style-size-preset" aria-label="글자 크기 미리 설정" title="글자 크기 미리 설정"><option value="">▾</option>${sizePresets.map(value => `<option value="${value}">${value}</option>`).join('')}</select></span></label></div>
     <div class="text-style-format" role="group" aria-label="문자 서식"><button type="button" data-text-bold aria-label="굵게" aria-pressed="false" title="굵게"><b>B</b></button><button type="button" data-text-italic aria-label="기울임꼴" aria-pressed="false" title="기울임꼴"><i>I</i></button><button type="button" data-text-underline aria-label="밑줄" aria-pressed="false" title="밑줄"><u>U</u></button><button type="button" data-text-strike aria-label="취소선" aria-pressed="false" title="취소선"><s>S</s></button><label class="text-style-color-swatch" title="글자 색상"><input type="color" id="text-style-color" aria-label="색상 선택"></label><input type="text" id="text-style-hex" aria-label="색상 코드" maxlength="7" spellcheck="false"></div>
     <div class="text-style-align-controls" id="text-style-align" role="group" aria-label="글자 정렬"><button type="button" data-align-value="left" aria-label="왼쪽 정렬" title="왼쪽 정렬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h16M4 20h10"/></svg></button><button type="button" data-align-value="center" aria-label="가운데 정렬" title="가운데 정렬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M7 10h10M4 15h16M7 20h10"/></svg></button><button type="button" data-align-value="right" aria-label="오른쪽 정렬" title="오른쪽 정렬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M10 10h10M4 15h16M10 20h10"/></svg></button><button type="button" data-align-value="justify" aria-label="양쪽 정렬" title="양쪽 정렬"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h16M4 15h16M4 20h16"/></svg></button></div>
-    <div class="text-style-spacing-row"><label class="text-style-leading-field"><span class="visually-hidden">줄 간격</span><span class="text-style-scrubbed"><span class="text-style-number"><button type="button" class="text-style-scrub" id="text-style-leading-scrub" role="slider" tabindex="0" aria-label="줄 간격 가로 조절" aria-valuemin="50" aria-valuemax="400" aria-valuenow="130" title="드래그하거나 화살표 키로 줄 간격 조절"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-3-13 3-3 3 3m-6 10 3 3 3-3"/></svg></button><input type="number" id="text-style-leading" min="50" max="400" step="1" placeholder="130%" aria-label="줄 간격 (%)"><span class="text-style-unit" aria-hidden="true">%</span></span></span></label><label class="text-style-spacing-field"><span class="visually-hidden">자간</span><span class="text-style-scrubbed"><span class="text-style-number"><button type="button" class="text-style-scrub" id="text-style-spacing-scrub" role="slider" tabindex="0" aria-label="자간 가로 조절" aria-valuemin="-100" aria-valuemax="1000" aria-valuenow="0" title="드래그하거나 화살표 키로 자간 조절"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M7 9l-3 3 3 3m10-6 3 3-3 3"/></svg></button><input type="number" id="text-style-spacing" min="-100" max="1000" step="0.1" inputmode="decimal" aria-label="자간 (%)"><span class="text-style-unit" aria-hidden="true">%</span></span></span></label></div>
+    <div class="text-style-spacing-row"><label class="text-style-leading-field"><span class="visually-hidden">줄 간격</span><span class="text-style-scrubbed"><span class="text-style-number"><button type="button" class="text-style-scrub" id="text-style-leading-scrub" role="slider" tabindex="0" aria-label="줄 간격 가로 조절" aria-valuemin="50" aria-valuemax="400" aria-valuenow="130" title="드래그하거나 화살표 키로 줄 간격 조절"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h16"/></svg></button><input type="number" id="text-style-leading" min="50" max="400" step="1" placeholder="130%" aria-label="줄 간격 (%)"><span class="text-style-unit" aria-hidden="true">%</span></span></span></label><label class="text-style-spacing-field"><span class="visually-hidden">자간</span><span class="text-style-scrubbed"><span class="text-style-number"><button type="button" class="text-style-scrub" id="text-style-spacing-scrub" role="slider" tabindex="0" aria-label="자간 가로 조절" aria-valuemin="-100" aria-valuemax="1000" aria-valuenow="0" title="드래그하거나 화살표 키로 자간 조절"><svg viewBox="0 0 24 24" aria-hidden="true"><text x="3" y="16" fill="currentColor" stroke="none" font-family="Arial,sans-serif" font-size="10" font-weight="600">A</text><text x="14" y="16" fill="currentColor" stroke="none" font-family="Arial,sans-serif" font-size="10" font-weight="600">V</text></svg></button><input type="number" id="text-style-spacing" min="-100" max="1000" step="0.1" inputmode="decimal" aria-label="자간 (%)"><span class="text-style-unit" aria-hidden="true">%</span></span></span></label></div>
     <div class="text-style-box-row"><span>텍스트 박스</span>${boxModesMarkup}</div><output id="text-style-status" aria-live="polite"></output>`;
   document.body.append(panel);
   if (workspaceEditor) window.addEventListener('pointerdown', event => {
@@ -786,11 +791,17 @@
     if (!active) return;
     const rect = active.getBoundingClientRect(), slide = active.closest('.slide');
     const scale = slide ? slide.getBoundingClientRect().width / (slide.offsetWidth || 1) : 1;
-    const before = boxState(active), mode = button.dataset.textBoxMode;
+    const before = boxState(active), beforeRect = { left:rect.left, right:rect.right }, mode = button.dataset.textBoxMode;
     const dimensions=textBoxDimensionsForMode(before,rect,scale,mode);
     if (setBoxSizing(active, mode, dimensions.width, dimensions.height) && JSON.stringify(before) !== JSON.stringify(boxState(active))) {
       const after = boxState(active), node = active;
-      window.naiEditHistory?.record({ undo: () => restoreBoxState(node, before), redo: () => restoreBoxState(node, after) });
+      const afterRect = node.getBoundingClientRect();
+      const anchor = window.naiLayoutEditor?.preserveTextAlignmentAnchor?.(node, beforeRect, { left:afterRect.left, right:afterRect.right }, actualTextAlignment(node), scale);
+      const restore = (box, layout) => {
+        restoreBoxState(node, box);
+        if (anchor) window.naiLayoutEditor?.restoreTextAnchor?.(node, layout);
+      };
+      window.naiEditHistory?.record({ undo: () => restore(before, anchor?.before), redo: () => restore(after, anchor?.after) });
     }
     refresh();
   }));

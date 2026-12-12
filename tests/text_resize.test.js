@@ -6,10 +6,15 @@ const { validTextBoxState, textBoxProperties, textBoxDimensionsForMode, nextText
 
 const layoutSource = fs.readFileSync(require.resolve('../src/editor/layout-style-state.js'), 'utf8');
 const layoutEditorSource = fs.readFileSync(require.resolve('../src/editor/layout-style-editor.js'), 'utf8');
+const textStyleEditorSource = fs.readFileSync(require.resolve('../src/editor/text-style-editor.js'), 'utf8');
 const compactTextEdgeHelper = layoutEditorSource.match(/  function compactTextResizeEdgeOffset\(height\) \{[\s\S]*?\n  \}/)?.[0];
 assert.ok(compactTextEdgeHelper, 'compact text edge positioning helper is present');
 const compactTextEdgeContext = {};
 vm.runInNewContext(`${compactTextEdgeHelper}; globalThis.compactTextResizeEdgeOffset = compactTextResizeEdgeOffset`, compactTextEdgeContext);
+const textAnchorHelper = layoutEditorSource.match(/  function textAlignmentAnchorCorrection\(beforeRect, afterRect, alignment, scale\) \{[\s\S]*?\n  \}/)?.[0];
+assert.ok(textAnchorHelper, 'text alignment anchor correction helper is present');
+const textAnchorContext = {};
+vm.runInNewContext(`${textAnchorHelper}; globalThis.textAlignmentAnchorCorrection = textAlignmentAnchorCorrection`, textAnchorContext);
 const layoutWindow = {};
 vm.runInNewContext(layoutSource, { window:layoutWindow, console, getComputedStyle:node=>({ width:node.style.width||'200px', height:node.style.height||'100px' }) });
 const layoutState = layoutWindow.naiLayoutStyleState;
@@ -136,6 +141,25 @@ test('compact text resize edges move outward to keep the label center editable',
   assert.match(layoutEditorSource, /box\.dataset\.compactText = String\(textEdgeOffset !== null\)/);
   assert.match(layoutEditorSource, /data-layout-resize="n"\] \{ top: var\(--compact-text-edge-offset\); \}/);
   assert.match(layoutEditorSource, /data-layout-resize="s"\] \{ bottom: var\(--compact-text-edge-offset\); \}/);
+});
+
+test('box mode changes preserve right and center text anchors using rendered delta and slide scale', () => {
+  const correction = textAnchorContext.textAlignmentAnchorCorrection;
+  const before = { left:100, right:260 }, after = { left:100, right:340 };
+  assert.equal(correction(before, after, 'right', 1), -80);
+  assert.equal(correction(before, after, 'right', 2), -40);
+  assert.equal(correction(before, after, 'center', 1), -40);
+  assert.equal(correction(before, after, 'center', 2), -20);
+  assert.equal(correction(before, after, 'left', 1), 0);
+  assert.equal(correction(before, after, 'justify', 1), 0);
+  assert.equal(correction(before, after, 'right', 0), 0);
+});
+
+test('text mode anchor correction is stored with layout position and one combined history action', () => {
+  assert.match(layoutEditorSource, /preserveTextAlignmentAnchor\(node, beforeRect, afterRect, alignment, scale\)[\s\S]*?saved\[entry\.id\] = clean\(\{ \.\.\.style, x: \(style\.x \|\| 0\) \+ delta \}\)[\s\S]*?persist\(\)/);
+  assert.match(layoutEditorSource, /restoreTextAnchor\(node, snapshot\)[\s\S]*?assignEntryStyle\(entry, snapshot\)[\s\S]*?persist\(\)/);
+  assert.match(textStyleEditorSource, /const restore = \(box, layout\) => \{[\s\S]*?restoreBoxState\(node, box\)[\s\S]*?restoreTextAnchor\?\.\(node, layout\)/);
+  assert.match(textStyleEditorSource, /window\.naiEditHistory\?\.record\(\{ undo: \(\) => restore\(before, anchor\?\.before\), redo: \(\) => restore\(after, anchor\?\.after\) \}\)/);
 });
 
 test('text panel placement prefers a clear side when viewport clamps overlap the anchor', () => {

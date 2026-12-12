@@ -83,17 +83,16 @@ html:is([data-element-tool="text"],[data-element-tool="line"],[data-element-tool
 .editor-view .toolbar-actions button:hover{background:#303a41}
 .editor-view .toolbar-divider{width:1px;height:24px;margin:0 3px;background:#465158;flex:0 0 1px}
 .editor-view .shape-tool-wrap{position:relative;display:flex;align-items:center}
-.editor-view .toolbar-actions .nai-order-tool{position:relative;display:flex;align-items:center}
-.editor-view .toolbar-actions #nai-order-toggle{min-width:38px;padding:0 8px}
-.editor-view #nai-order-menu{position:absolute;z-index:10002;right:0;bottom:calc(100% + 8px);display:grid;gap:3px;width:max-content;min-width:144px;max-width:calc(100vw - 24px);padding:5px;border:1px solid #465158;border-radius:8px;background:#20272c;color:#e8edef;box-shadow:0 8px 24px #0009}
-.editor-view #nai-order-menu[hidden]{display:none!important}
-.editor-view #nai-order-menu button{height:32px;min-width:0;justify-content:flex-start;padding:0 9px;border-radius:5px;color:#e8edef;font-size:11px}
-.editor-view #nai-order-menu button:disabled{opacity:.42;cursor:default}
-.editor-view .toolbar-actions .nai-align-tool{position:relative;display:flex;align-items:center}
-.editor-view #nai-align-menu{position:absolute;z-index:10002;right:0;bottom:calc(100% + 23px);display:grid;grid-template-columns:repeat(2,minmax(96px,1fr));gap:3px;width:max-content;max-width:calc(100vw - 24px);padding:5px;border:1px solid #465158;border-radius:8px;background:#20272c;color:#e8edef;box-shadow:0 8px 24px #0009}
-.editor-view #nai-align-menu[hidden]{display:none!important}
-.editor-view #nai-align-menu button{height:32px;min-width:0;justify-content:flex-start;padding:0 9px;border-radius:5px;color:#e8edef;font-size:11px;white-space:nowrap}
-.editor-view #nai-align-menu button:disabled{opacity:.42;cursor:default}
+.editor-view #nai-element-context-menu{position:fixed;z-index:10020;display:grid;gap:6px;min-width:158px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;padding:6px;border:1px solid #465158;border-radius:8px;background:#20272c;color:#e8edef;box-shadow:0 8px 24px #0009;font:12px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.editor-view #nai-element-context-menu[hidden]{display:none!important}
+.editor-view #nai-element-context-menu [data-context-order],.editor-view #nai-element-context-menu [data-context-align]{display:grid;gap:2px}
+.editor-view #nai-element-context-menu [data-context-order][hidden],.editor-view #nai-element-context-menu [data-context-align][hidden]{display:none!important}
+.editor-view #nai-element-context-menu [data-context-align]:not([hidden]){padding-top:6px;border-top:1px solid #465158}
+.editor-view #nai-element-context-menu strong{padding:2px 8px;color:#aeb8be;font-size:10px;font-weight:600}
+.editor-view #nai-element-context-menu button{width:100%;height:30px;min-width:0;justify-content:flex-start;padding:0 8px;border:0;border-radius:5px;background:transparent;color:#e8edef;font:inherit;text-align:left;white-space:nowrap;cursor:pointer}
+.editor-view #nai-element-context-menu button:hover{background:#303a41}
+.editor-view #nai-element-context-menu button:focus-visible{outline:2px solid #78b8dc;outline-offset:-2px}
+.editor-view #nai-element-context-menu button:disabled{opacity:.42;cursor:default}
 .editor-view .toolbar-actions .shape-tool-wrap>button{min-width:34px;padding:0 7px}
 .editor-view .toolbar-actions #nai-shape-menu-toggle{min-width:20px;width:20px;padding:0}
 .editor-view #nai-shape-menu{position:absolute;z-index:10002;left:0;bottom:calc(100% + 8px);display:grid;grid-template-columns:repeat(2,minmax(66px,1fr));gap:3px;width:150px;padding:5px;border:1px solid #465158;border-radius:8px;background:#20272c;box-shadow:0 8px 24px #0009}
@@ -144,6 +143,12 @@ html:is([data-element-tool="text"],[data-element-tool="line"],[data-element-tool
 .editor-view #page-add:hover{border-color:#9adfff;background:#29383f}
 .editor-view #page-add:focus-visible{outline:2px solid #91d7ff;outline-offset:2px}
 .editor-view #page-add:disabled{opacity:.55;cursor:wait}
+.editor-view #page-thumbnails .page-add-row{min-width:0}
+.editor-view #page-thumbnails .page-add-row #page-add{display:grid;place-items:center;width:100%;height:42px;min-height:42px;margin:0;padding:0;border:1px dashed #63737a;border-radius:8px;background:#222b30;color:#f5f8f9;font:27px/1 Arial,sans-serif;text-align:center}
+.editor-view #page-thumbnails .page-add-row #page-add:hover{border-color:#9adfff;background:#29383f}
+.editor-view #page-thumbnails .page-thumbnail>span{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.editor-view #page-thumbnails .page-drop-indicator{height:3px;min-height:3px;margin:-5px 3px;border-radius:3px;background:#a5e5ff;box-shadow:0 0 0 2px #182027,0 0 16px #54c7ff}
+.editor-view .page-drag-ghost{position:fixed;z-index:10001;display:grid;gap:4px;box-sizing:border-box;padding:6px;border:1px solid #a5e5ff;border-radius:8px;background:#202b31;color:#f5f8f9;box-shadow:0 8px 24px #0009;font:11px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;pointer-events:none;overflow-wrap:anywhere}
 .editor-view .page-management-status{margin:6px 2px 0;color:#c8d3d8;font:11px/1.35 Arial,sans-serif;overflow-wrap:anywhere}
 .editor-view #page-thumbnails button.active{border-color:#4fa4d2;background:#25323a}
 .editor-view .page-thumbnail-preview{position:relative;width:min(160px,100%);min-width:0;max-width:100%;box-sizing:border-box;overflow:hidden;background:#fff;pointer-events:none}
@@ -696,8 +701,8 @@ html[data-canvas-zoom-dragging="true"] .document-canvas,html[data-canvas-zoom-dr
 .editor-view .text-style-panel:not(.background-style-panel) .text-style-number{position:relative;display:flex;align-items:center;gap:0;min-width:0;height:31px;padding:0 7px 0 25px;border:1px solid #40474e;border-radius:7px;background:#22272b}
 .editor-view .text-style-panel:not(.background-style-panel) .text-style-number input[type=number]{height:29px;padding:4px 0;background:transparent;border:0;font:12px Arial,sans-serif}
 .editor-view .text-style-panel:not(.background-style-panel) .text-style-unit{padding:0 5px;color:#aeb7be;font-size:10px}
-.editor-view .text-style-panel:not(.background-style-panel) .text-style-scrub{position:absolute;left:2px;top:2px;z-index:1;flex:0 0 23px;width:23px;height:25px;min-height:25px;padding:3px;border:0;background:transparent}
-.editor-view .text-style-panel:not(.background-style-panel) .text-style-scrub svg{width:16px;height:16px}
+.editor-view .text-style-panel:not(.background-style-panel) .text-style-scrub{position:absolute;left:2px;top:2px;z-index:1;flex:0 0 23px;width:23px;height:25px;min-height:25px;padding:3px;border:0;background:transparent;color:#aeb7be}
+.editor-view .text-style-panel:not(.background-style-panel) .text-style-scrub svg{width:16px;height:16px;stroke-width:1.5}
 .editor-view .text-style-panel:not(.background-style-panel) .text-style-box-row{display:flex;grid-column:1/-1;align-items:center;gap:8px;white-space:nowrap;min-height:34px;margin-top:1px;padding-top:6px;border-top:1px solid #343a40;color:#aeb7be;font:11px Arial,sans-serif}
 .editor-view .text-style-panel:not(.background-style-panel) .text-style-box-row .text-box-modes{flex:1;min-width:0;gap:0}
 .editor-view .text-style-panel:not(.background-style-panel) .text-style-box-row .text-box-modes button{flex:1;min-width:0;height:29px;min-height:29px;padding:0}

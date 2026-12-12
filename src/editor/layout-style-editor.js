@@ -33,7 +33,8 @@
     }
     return parts.join('/');
   }
-  function isAddedCssBox(node) {
+  function isAddedCssBox(node, slide = node.parentElement) {
+    if (window.naiLineEditor?.isStandaloneEditorCssBox?.(node, slide)) return true;
     if (!node.matches('div[data-added-element-id]') || node.children.length || node.textContent.trim()) return false;
     const style = getComputedStyle(node);
     const visible = color => color !== 'transparent' && !/^rgba\([^)]*,\s*0(?:\.0+)?\s*\)$/i.test(color);
@@ -55,7 +56,7 @@
     const child = node.firstElementChild;
     const vectorRectangle = node.matches('svg[data-nai-shape="rectangle"]') && ['rect','path'].includes(child?.tagName.toLowerCase());
     const vectorShape = node.matches('svg[data-nai-shape],svg[role="img"],svg[data-editor-id]');
-    const shape = node.matches('.ag-flow-icon,[data-nai-shape]') || isAddedCssBox(node);
+    const shape = node.matches('.ag-flow-icon,[data-nai-shape]') || isAddedCssBox(node, slide);
     const polygon = node.matches('svg[data-nai-shape="triangle"],svg[data-nai-shape="star"]') && child?.tagName.toLowerCase()==='path'
       ? {kind:node.dataset.naiShape, path:child, original:child.getAttribute('d')} : null;
     const radiusShape = !!polygon || vectorRectangle || shape && !vectorShape && !node.matches('.ag-flow-icon');
@@ -108,9 +109,9 @@
     return entry;
   }
   slides.forEach(slide => {
-    slide.querySelectorAll('[data-text-style-id],svg.icon,img[data-image-style-id],.ag-flow-icon,svg[data-nai-shape],svg[role="img"],svg[data-editor-id],[data-added-element-id]').forEach(node => {
+    slide.querySelectorAll('[data-text-style-id],svg.icon,img[data-image-style-id],.ag-flow-icon,svg[data-nai-shape],svg[role="img"],svg[data-editor-id],div[data-editor-id],[data-added-element-id]').forEach(node => {
       if (node.closest('.icon-definitions,button,.model-controls') || node.isContentEditable) return;
-      if (node.matches('[data-text-style-id],svg.icon,img[data-image-style-id],.ag-flow-icon,svg[data-nai-shape],svg[role="img"],svg[data-editor-id]') || isAddedCssBox(node)) register(node, slide, true, node.matches('svg.icon'));
+      if (node.matches('[data-text-style-id],svg.icon,img[data-image-style-id],.ag-flow-icon,svg[data-nai-shape],svg[role="img"],svg[data-editor-id]') || isAddedCssBox(node, slide)) register(node, slide, true, node.matches('svg.icon'));
     });
     slide.querySelectorAll('article,figure,[role="group"],[data-layout-group],div,section:not(.slide)').forEach(node => {
       if (node.children.length > 1) register(node, slide, false, false);
@@ -552,6 +553,13 @@
     const inward = Math.min(2, Math.max(0, (height - 1) / 2));
     return -edgeHeight - boxBorder + inward;
   }
+  function textAlignmentAnchorCorrection(beforeRect, afterRect, alignment, scale) {
+    const factor = Number(scale);
+    if (!Number.isFinite(factor) || factor <= 0 || !beforeRect || !afterRect) return 0;
+    if (alignment === 'right') return (beforeRect.right - afterRect.right) / factor;
+    if (alignment === 'center') return ((beforeRect.left + beforeRect.right - afterRect.left - afterRect.right) / 2) / factor;
+    return 0;
+  }
   function updateBox() {
     const entry = selected.length === 1 && (selected[0].icon || selected[0].shape || selected[0].svgComponent || selected[0].node.matches('[data-text-style-id]')) ? selected[0] : null;
     if (entry) {
@@ -777,10 +785,10 @@
   function registerRoot(root) {
     const slide = root.closest('.slide');
     if (!slide) return;
-    const nodes = [root, ...root.querySelectorAll('[data-text-style-id],img[data-image-style-id],svg.icon,svg[data-nai-shape],svg[role="img"],svg[data-editor-id],.ag-flow-icon,article,figure,[role="group"],[data-layout-group],div,section:not(.slide)')];
+    const nodes = [root, ...root.querySelectorAll('[data-text-style-id],img[data-image-style-id],svg.icon,svg[data-nai-shape],svg[role="img"],svg[data-editor-id],div[data-editor-id],.ag-flow-icon,article,figure,[role="group"],[data-layout-group],div,section:not(.slide)')];
     nodes.forEach(node => {
       if (node.closest('.icon-definitions,button,.model-controls') || node.isContentEditable) return;
-      if (node.matches('[data-text-style-id],svg.icon,img[data-image-style-id],.ag-flow-icon,svg[data-nai-shape],svg[role="img"],svg[data-editor-id]') || isAddedCssBox(node)) register(node, slide, true, node.matches('svg.icon'));
+      if (node.matches('[data-text-style-id],svg.icon,img[data-image-style-id],.ag-flow-icon,svg[data-nai-shape],svg[role="img"],svg[data-editor-id]') || isAddedCssBox(node, slide)) register(node, slide, true, node.matches('svg.icon'));
       else if (node.matches('article,figure,[role="group"],[data-layout-group],div,section:not(.slide)') && node.children.length > 1) register(node, slide, false, false);
     });
   }
@@ -797,6 +805,22 @@
     clearSnapGuides,
     selection: () => [...selected],
     stackOrderForNode,
+    preserveTextAlignmentAnchor(node, beforeRect, afterRect, alignment, scale) {
+      const entry = byNode.get(node);
+      const delta = textAlignmentAnchorCorrection(beforeRect, afterRect, alignment, scale);
+      if (!entry || !Number.isFinite(delta) || Math.abs(delta) < 0.001) return null;
+      const before = snapshotEntry(entry), style = styleOf(entry) || {};
+      saved[entry.id] = clean({ ...style, x: (style.x || 0) + delta });
+      paint(entry, styleOf(entry));
+      persist(); fireLayoutChange();
+      return { before, after: snapshotEntry(entry) };
+    },
+    restoreTextAnchor(node, snapshot) {
+      const entry = byNode.get(node);
+      if (!entry) return;
+      assignEntryStyle(entry, snapshot);
+      persist(); fireLayoutChange(); refresh();
+    },
     orderAvailability,
     orderSelection,
     alignmentAvailability,
