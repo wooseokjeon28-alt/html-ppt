@@ -1,9 +1,9 @@
 ---
-name: html-ppt
-description: "인포그래픽·발표자료·슬라이드 제작의 기본 스킬. HTML 문서 제작·수정과 저장된 코멘트 반영에도 사용한다."
+name: slideform
+description: "Create and edit HTML slide decks, presentations, infographics and diagrams with a local visual editor. Use for 발표자료, PPT, 슬라이드, 인포그래픽 제작, 편집 및 코멘트 반영. Supports browser presentation and PDF or image export."
 ---
 
-# html-ppt
+# Slideform
 
 - 별도 형식 요청이 없으면 편집 가능한 HTML을 만들고 편집기에 등록해 링크를 전달한다. 사용자가 지정한 형식과 범위를 따른다.
 - 인포그래픽, 차트, 다이어그램은 `~/.agents/skills/diagram-design/SKILL.md`가 있을 때 함께 읽고 적용한다.
@@ -12,7 +12,20 @@ description: "인포그래픽·발표자료·슬라이드 제작의 기본 스�
 
 ## 편집기 경로
 
-기존 편집기가 있으면 먼저 HCE_HOME을 그 폴더로 지정한다.
+기존 편집기가 있으면 HCE_HOME을 그 폴더로 지정한다. 스킬과 함께 받은 폴더에 editor_cli.py가 있다면 그 폴더를 사용한다.
+
+Windows PowerShell에서는 아래 변수를 설정한다. 이후 명령 예시에서 `"$PY" "$CLI"`는 `& $PY $CLI`로 바꾼다.
+
+```powershell
+if (-not $env:HCE_HOME) { $env:HCE_HOME = Join-Path $HOME '.local\share\html-ppt' }
+$PY = Join-Path $env:HCE_HOME '.venv\Scripts\python.exe'
+$CLI = Join-Path $env:HCE_HOME 'editor_cli.py'
+$WORK = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+$ORIGIN = 'http://127.0.0.1:8766'
+$env:PYTHONUTF8 = '1'
+```
+
+macOS와 Linux에서는 다음을 사용한다.
 
 ```bash
 export HCE_HOME="${HCE_HOME:-$HOME/.local/share/html-ppt}"
@@ -22,7 +35,7 @@ ORIGIN="${ORIGIN:-http://127.0.0.1:8766}"
 export WORK="${WORK:-$(mktemp -d)}"
 ```
 
-스킬만 설치했다면 편집기 본체도 확인한다. HCE_HOME에 editor_cli.py가 없고 폴더가 비어 있거나 존재하지 않을 때만 `git clone https://github.com/wooseokjeon28-alt/html-ppt.git "$HCE_HOME"`으로 받는다. 기존 폴더는 덮어쓰지 않는다. macOS에서는 편집기 폴더에서 `bash "Start Editor.command"`로 시작한다. 다른 운영체제는 README.md를 따른다. 다른 로컬 주소는 CLI에 `--origin "$ORIGIN"`을 전달한다.
+스킬만 설치했다면 편집기 본체도 확인한다. HCE_HOME에 editor_cli.py가 없고 폴더가 비어 있거나 존재하지 않을 때만 `git clone https://github.com/wooseokjeon28-alt/html-ppt.git "$HCE_HOME"`으로 받는다. Windows에서는 복제 대상에 `"$env:HCE_HOME"`을 쓴다. 기존 폴더는 덮어쓰지 않는다. macOS에서는 편집기 폴더에서 `bash "Start Editor.command"`로 시작한다. 다른 운영체제는 README.md를 따른다. 다른 로컬 주소는 CLI에 `--origin "$ORIGIN"`을 전달한다.
 
 ## 문서 작업
 
@@ -35,6 +48,8 @@ export WORK="${WORK:-$(mktemp -d)}"
 ## 코멘트 삭제
 
 기본은 요청을 반영하고 `apply --resolve`로 해결 표시하는 것이다. 사용자가 명시적으로 깨끗한 삭제를 원한다고 한 경우에만 삭제한다. 먼저 작업을 시작할 때 저장한 `context.json`의 `requiredComments`와 최신 문서의 코멘트를 대조한다. ID와 요청 내용( `resolved`, `number`, `snapshot` 제외)이 같을 때만 그 코멘트를 삭제한다. 바뀌었거나 context에 없으면 삭제하지 말고 새 요청을 검토한다.
+
+Windows에서는 아래 Python 본문만 UTF-8 임시 파일로 저장하고 `& $PY 임시파일.py $ID "$WORK/context.json" $COMMENT_ID $ORIGIN`으로 실행한다.
 
 각 코멘트마다 최신 revision을 다시 읽고, 검증한 동일 ID에만 전용 API를 호출한다. 다음 예시는 한 건을 삭제한다. 여러 건은 매번 전체 블록을 다시 실행해 새 revision을 받는다.
 

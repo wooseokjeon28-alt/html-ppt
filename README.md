@@ -1,12 +1,24 @@
-# html-ppt
+# Slideform · html-ppt
 
-HTML을 로컬 브라우저에서 열어 편집하고 저장합니다. Python 3.10 이상이 필요합니다.
+Create editable HTML presentations, infographics and diagrams with an AI agent. Edit text, shapes, connectors and images in a local browser, leave comments, present with animations, and export HTML, PDF, PNG or JPEG.
+
+에이전트가 만든 발표자료를 브라우저에서 직접 편집하고 코멘트로 수정을 요청하세요. [편집 가능한 흐름도 예제](examples/sample-flowchart.html)에서 각 단계의 글자와 연결선을 따로 바꿀 수 있습니다. Python 3.10 이상이 필요합니다.
 
 ## 에이전트로 설치하기
 
-> https://github.com/wooseokjeon28-alt/html-ppt 저장소를 내려받아 README에 따라 편집기와 $html-ppt 스킬을 설치하고 실행을 확인해 줘.
+> GitHub의 wooseokjeon28-alt/html-ppt에서 Slideform 스킬과 편집기를 설치하고 예제가 열리는지 확인해 줘.
 
-스킬 설치 도구에는 [skills/html-ppt](https://github.com/wooseokjeon28-alt/html-ppt/tree/main/skills/html-ppt)를 지정하세요. [루트 SKILL.md](SKILL.md)에도 같은 지침이 있습니다. 스킬만 받은 경우 편집기 본체가 별도로 필요합니다. 기존 스킬 설치는 유지되며 새 이름으로도 사용하려면 아래 설치 명령을 실행하세요.
+Node.js가 있다면 아래 명령으로 스킬만 설치할 수도 있습니다. 편집기 본체는 아래에서 받으세요.
+
+```sh
+npx skills add wooseokjeon28-alt/html-ppt --skill slideform
+```
+
+스킬 폴더를 지정하는 도구에서는 [skills/slideform](https://github.com/wooseokjeon28-alt/html-ppt/tree/main/skills/slideform)을 사용하세요. [기존 html-ppt 스킬](skills/html-ppt/SKILL.md)도 유지됩니다. 이미 스킬을 설치했다면 같은 스킬을 다시 설치할 필요가 없습니다.
+
+## 사용 예시
+
+> $slideform 1분기 120명, 2분기 180명, 3분기 270명의 구독자 증가를 한 장짜리 인포그래픽으로 만들어 줘. 수치와 막대는 개별 편집할 수 있게 하고 발표할 때 분기별로 나타나게 해 줘.
 
 ## 받기
 
@@ -20,11 +32,11 @@ HTML을 로컬 브라우저에서 열어 편집하고 저장합니다. Python 3.
 
 ## 에이전트 스킬 설치 (macOS)
 
-편집기 폴더를 계속 둘 위치로 옮긴 뒤 `Install Skill.command`를 실행하세요. 터미널에서는 이 폴더에서 `bash "Install Skill.command"`를 입력해도 됩니다. 설치 대상은 `~/.agents/skills/html-ppt/SKILL.md` 한 파일입니다. 기존에 다른 버전이 있으면 덮어쓰지 않습니다.
+편집기 폴더를 계속 둘 위치로 옮긴 뒤 `Install Skill.command`를 실행하세요. 터미널에서는 이 폴더에서 `bash "Install Skill.command"`를 입력해도 됩니다. 설치 대상은 `~/.agents/skills/slideform/SKILL.md` 한 파일입니다. 기존에 다른 버전이 있으면 덮어쓰지 않습니다.
 
 편집기를 켜고 스킬을 지원하는 에이전트의 새 대화에서 아래처럼 요청하세요.
 
-> $html-ppt 구독 매출 변화를 편집 가능한 슬라이드 두 장으로 만들어 줘.
+> $slideform 구독 매출 변화를 편집 가능한 슬라이드 두 장으로 만들어 줘.
 
 > 이 문서에 저장된 코멘트를 읽고 수정해 줘. 반영을 검증한 요청만 삭제해 줘.
 
@@ -36,7 +48,11 @@ HTML을 로컬 브라우저에서 열어 편집하고 저장합니다. Python 3.
 
 ## Windows (PowerShell)
 
+압축을 푼 폴더에서 PowerShell을 여세요. 첫 줄은 스킬 설치용입니다. 이미 설치했다면 건너뛰세요. 스크립트 실행 정책 변경은 이 명령의 프로세스에만 적용됩니다.
+
 ```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\Install Skill.ps1"
+$env:PYTHONUTF8 = "1"
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m playwright install chromium
@@ -52,7 +68,7 @@ python3 -m venv .venv
 .venv/bin/python serve_editor.py
 ```
 
-Windows/Linux 안내는 이 호스트에서 검증하지 않았습니다. 포트 변경 시 Windows PowerShell은 `$env:HCE_PORT=8880; .\.venv\Scripts\python.exe serve_editor.py`, Linux는 `HCE_PORT=8880 .venv/bin/python serve_editor.py`를 사용하세요. 기본 포트는 `http://127.0.0.1:8766/`입니다. macOS 실행기는 `HCE_PORT=8880`처럼 다른 포트로 실행할 수 있습니다; Windows/Linux 직접 실행 명령은 기본 포트 8766을 사용합니다. Windows/Linux는 터미널에서 서버가 실행 중인 동안 브라우저를 직접 열고, 종료는 Control-C입니다.
+Linux는 실행 검증 전입니다. 포트 변경 시 Windows PowerShell은 `$env:HCE_PORT=8880; .\.venv\Scripts\python.exe serve_editor.py`, Linux는 `HCE_PORT=8880 .venv/bin/python serve_editor.py`를 사용하세요. 기본 포트는 `http://127.0.0.1:8766/`입니다. macOS 실행기는 `HCE_PORT=8880`처럼 다른 포트로 실행할 수 있습니다; Windows/Linux 직접 실행 명령은 기본 포트 8766을 사용합니다. Windows/Linux는 터미널에서 서버가 실행 중인 동안 브라우저를 직접 열고, 종료는 Control-C입니다.
 
 문서는 프로젝트의 `.workspace/` 폴더에 저장됩니다. 업데이트 전 이 폴더를 백업하고, 새 버전으로 옮길 때 `.workspace/`만 복사하세요. HTML 파일은 문서 목록에서 열 수 있습니다.
 

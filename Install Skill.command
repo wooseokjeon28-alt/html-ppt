@@ -8,13 +8,35 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 EDITOR_ROOT="$SCRIPT_DIR"
-SOURCE="$SCRIPT_DIR/skills/html-ppt/SKILL.md"
 DEST_ROOT="${HOME}/.agents/skills"
-DEST_DIR="$DEST_ROOT/html-ppt"
+
+MODE="slideform"
+if [[ $# -gt 1 ]]; then
+  printf 'Usage: %s [--legacy]\n' "${0##*/}" >&2
+  exit 2
+fi
+if [[ $# -eq 1 ]]; then
+  if [[ "$1" != "--legacy" ]]; then
+    printf 'Usage: %s [--legacy]\n' "${0##*/}" >&2
+    exit 2
+  fi
+  MODE="html-ppt"
+fi
+
+if [[ "$MODE" == "html-ppt" ]]; then
+  SOURCE="$SCRIPT_DIR/skills/html-ppt/SKILL.md"
+else
+  SOURCE="$SCRIPT_DIR/skills/slideform/SKILL.md"
+fi
+DEST_DIR="$DEST_ROOT/$MODE"
 DEST="$DEST_DIR/SKILL.md"
 
 if [[ ! -f "$EDITOR_ROOT/editor_cli.py" ]]; then
   printf 'Could not find editor_cli.py at checkout root: %s\n' "$EDITOR_ROOT" >&2
+  exit 1
+fi
+if [[ ! -f "$SOURCE" ]]; then
+  printf 'Could not find skill source: %s\n' "$SOURCE" >&2
   exit 1
 fi
 if [[ -L "$DEST_DIR" || -L "$DEST" ]]; then
@@ -51,4 +73,4 @@ fi
 mkdir -p "$DEST_DIR"
 mv "$TEMP_FILE" "$DEST"
 trap - EXIT
-printf 'Installed html-ppt skill: %s\n' "$DEST"
+printf 'Installed %s skill: %s\n' "$MODE" "$DEST"

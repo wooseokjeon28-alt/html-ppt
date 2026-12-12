@@ -1,0 +1,124 @@
+name: Windows smoke
+
+on:
+  push:
+    branches:
+      - qa/windows-slideform
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install documented Windows environment
+        shell: pwsh
+        run: |
+          py -3 -m venv .venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run Python and Node tests
+        shell: pwsh
+        run: |
+          .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test (Get-ChildItem -Path tests -Filter '*.test.js' | ForEach-Object { $_.FullName })
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Smoke real editor HTTP and exports
+        shell: pwsh
+        run: |
+          @'
+          import json
+          import socket
+          import tempfile
+          import threading
+          from urllib.request import Request, urlopen
+
+          import serve_editor
+          from http.server import ThreadingHTTPServer
+          from workspace_store import DocumentStore
+
+          def request(base, path, method="GET", payload=None, etag=None):
+              headers = {}
+              data = None
+              if payload is not None:
+                  headers["Content-Type"] = "application/json"
+                  data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+              if etag:
+                  headers["If-Match"] = etag
+              with urlopen(Request(base + path, data=data, headers=headers, method=method), timeout=180) as response:
+                  return response.status, response.headers, response.read()
+
+          with tempfile.TemporaryDirectory(prefix="slideform-windows-smoke-") as isolated_data:
+              serve_editor.DOCUMENTS = DocumentStore(isolated_data)
+              with socket.socket() as probe:
+                  probe.bind(("127.0.0.1", 0))
+                  port = probe.getsockname()[1]
+              server = ThreadingHTTPServer(("127.0.0.1", port), serve_editor.Handler)
+              thread = threading.Thread(target=server.serve_forever, daemon=True)
+              thread.start()
+              base = f"http://127.0.0.1:{port}"
+              try:
+                  source = """<!doctype html><html><head><meta charset="utf-8"><title>한국어 Windows 스모크</title><style>html,body{margin:0}.slide{box-sizing:border-box;width:1280px;height:720px;padding:80px;font-family:Arial,sans-serif;background:#f4f7fb;color:#172033}h1{font-size:56px}</style></head><body><section class="slide"><h1>안녕하세요, 슬라이드</h1><p>저장 후 다시 열기</p></section></body></html>"""
+                  status, _, body = request(base, "/api/documents", "POST", {"title": "한국어 Windows 스모크", "html": source})
+                  assert status == 201, f"document import status: {status}"
+                  record = json.loads(body)
+                  ident = record["id"]
+                  status, headers, body = request(base, f"/api/documents/{ident}")
+                  assert status == 200
+                  etag = headers["ETag"]
+                  record = json.loads(body)
+                  changed = record["html"].replace("저장 후 다시 열기", "수정 사항 저장 완료")
+                  status, _, _ = request(base, f"/api/documents/{ident}", "PUT", {"title": record["title"], "html": changed}, etag)
+                  assert status == 200, f"document save status: {status}"
+                  status, _, body = request(base, f"/api/documents/{ident}")
+                  reopened = json.loads(body)
+                  assert status == 200 and "수정 사항 저장 완료" in reopened["html"], "saved Korean edit did not persist on reopen"
+                  etag = request(base, f"/api/documents/{ident}")[1]["ETag"]
+                  checks = {
+                      "html": ("text/html", b"<!doctype html"),
+                      "png": ("image/png", b"\x89PNG\r\n\x1a\n"),
+                      "pdf": ("application/pdf", b"%PDF-"),
+                  }
+                  for fmt, (content_type, signature) in checks.items():
+                      status, headers, exported = request(base, f"/api/documents/{ident}/export", "POST", {"format": fmt, "pageIndex": 0}, etag)
+                      assert status == 200, f"{fmt} export status: {status}"
+                      assert headers.get_content_type() == content_type, f"{fmt} export content type: {headers.get('Content-Type')}"
+                      assert exported.startswith(signature), f"{fmt} export signature is invalid"
+              finally:
+                  server.shutdown()
+                  server.server_close()
+                  thread.join(timeout=10)
+                  assert not thread.is_alive(), "editor HTTP server did not stop cleanly"
+          '@ | .\.venv\Scripts\python.exe -
+      - name: Verify Windows skill installer is repeatable
+        shell: pwsh
+        run: |
+          $profileRoot = Join-Path $env:RUNNER_TEMP "slideform-skill-profile"
+          New-Item -ItemType Directory -Force -Path $profileRoot | Out-Null
+          $env:USERPROFILE = $profileRoot
+          for ($run = 1; $run -le 2; $run++) {
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\Install Skill.ps1'
+            if ($LASTEXITCODE -ne 0) { throw "Install Skill.ps1 failed on run $run" }
+          }
+          $skillFile = Join-Path $profileRoot ".agents\skills\slideform\SKILL.md"
+          if (-not (Test-Path -LiteralPath $skillFile)) { throw "Installer did not create $skillFile" }
+          if ((Get-Content -LiteralPath $skillFile -Raw) -notmatch '(?m)^name:\s*slideform\s*$') { throw "Installed SKILL.md is missing name: slideform" }
