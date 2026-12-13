@@ -117,11 +117,18 @@
     else thumbnailObserver?.observe(button);
     return button;
   });
+  const pendingPreviewRefresh = new WeakSet();
   const previewResizer = window.ResizeObserver ? new ResizeObserver(entries => entries.forEach(entry => {
     const button = entry.target.closest('.page-thumbnail');
     const width = Math.round(entry.contentRect.width);
-    if (!button || width < 1 || thumbWidths.get(entry.target) === width || !visible(button)) return;
-    button.refresh();
+    if (!button || width < 1 || thumbWidths.get(entry.target) === width || !visible(button) || pendingPreviewRefresh.has(entry.target)) return;
+    pendingPreviewRefresh.add(entry.target);
+    requestAnimationFrame(() => {
+      pendingPreviewRefresh.delete(entry.target);
+      const currentWidth = Math.round(entry.target.clientWidth);
+      if (!button.isConnected || currentWidth < 1 || thumbWidths.get(entry.target) === currentWidth || !visible(button)) return;
+      button.refresh();
+    });
   })) : null;
   items.forEach(button => previewResizer?.observe(button.querySelector('.page-thumbnail-preview')));
   if (!previewResizer) window.addEventListener('resize', () => items.forEach(button => button.refresh()));
@@ -213,7 +220,7 @@
     return { parsed, root, sourcePages };
   };
   const persistPages = async (change, selectedId, selectedIndex, focusId) => {
-    if (operationBusy) return;
+    if (operationBusy) return false;
     operationBusy = true;
     addButton.disabled = true;
     report(text.saving);
@@ -244,22 +251,45 @@
       report(text.saved);
       if (focusId) try { sessionStorage.setItem(`nai-page-focus:${id}`, focusId); } catch {}
       location.reload();
+      return true;
     } catch (error) {
       history.replaceState(null, '', previousHash || location.pathname + location.search);
       report(error.message || text.failed);
+      return false;
     } finally {
       if (heldBusy) window.naiEditHistory?.setBusy('page-management', false);
       operationBusy = false;
       addButton.disabled = false;
     }
   };
+  window.naiWorkspaceResizePages = size => {
+    const cssLength = value => typeof value === 'string' && /^(?:\d+(?:\.\d+)?)(?:px|mm)$/.test(value) ? value : '';
+    const width = cssLength(size?.width), height = cssLength(size?.height);
+    const pixels = value => Number.parseFloat(value) * (value.endsWith('mm') ? 96 / 25.4 : 1);
+    if (!width || !height || pixels(width) < 1 || pixels(height) < 1 || pixels(width) > 5000 || pixels(height) > 5000) return Promise.resolve(false);
+    const current = document.querySelector('.document-canvas .page.active') || pages[0];
+    const selectedId = current?.dataset.editorId || '';
+    const selectedIndex = Math.max(0, pages.indexOf(current));
+    return persistPages(({ sourcePages }) => {
+      sourcePages.forEach(page => {
+        const slide = page.querySelector('.slide');
+        if (!slide) throw new Error(text.stale);
+        slide.style.setProperty('width', width);
+        slide.style.setProperty('height', height);
+        slide.style.setProperty('box-sizing', 'border-box');
+      });
+    }, selectedId, selectedIndex);
+  };
   const addPage = () => persistPages(({ parsed, sourcePages }) => {
     const current = document.querySelector('.document-canvas .page.active') || pages[0];
     const activeSlide = current?.querySelector('.slide');
     const style = activeSlide && getComputedStyle(activeSlide);
-    const width = Number.parseFloat(style?.width) || activeSlide?.offsetWidth || 1123;
-    const height = Number.parseFloat(style?.height) || activeSlide?.offsetHeight || 794;
-    if (!(width > 0 && width <= 5000 && height > 0 && height <= 5000)) throw new Error(text.stale);
+    const inlineWidth = activeSlide?.style.width || '';
+    const inlineHeight = activeSlide?.style.height || '';
+    const width = /^(?:\d+(?:\.\d+)?)(?:px|mm)$/.test(inlineWidth) ? inlineWidth : `${Number.parseFloat(style?.width) || activeSlide?.offsetWidth || 1123}px`;
+    const height = /^(?:\d+(?:\.\d+)?)(?:px|mm)$/.test(inlineHeight) ? inlineHeight : `${Number.parseFloat(style?.height) || activeSlide?.offsetHeight || 794}px`;
+    const cssPixels = value => Number.parseFloat(value) * (value.endsWith('mm') ? 96 / 25.4 : 1);
+    if (!(cssPixels(width) > 0 && cssPixels(width) <= 5000 && cssPixels(height) > 0 && cssPixels(height) <= 5000)) throw new Error(text.stale);
     const page = parsed.createElement('div');
     page.className = 'page editor-generated-page';
     page.dataset.title = text.page;
@@ -267,7 +297,7 @@
     const slide = parsed.createElement('section');
     slide.className = 'slide editor-generated-slide';
     slide.dataset.editorId = crypto.randomUUID();
-    slide.style.cssText = `width:${width}px;height:${height}px;box-sizing:border-box`;
+    slide.style.cssText = `width:${width};height:${height};box-sizing:border-box`;
     page.append(slide);
     const parent = sourcePages.at(-1)?.parentElement;
     if (!parent) throw new Error(text.stale);

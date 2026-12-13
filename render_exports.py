@@ -79,6 +79,7 @@ def _clean_page(page, *, all_pages: bool, page_index: int = 0, static_html: bool
             item.style.display = allPages || index === pageIndex ? 'block' : 'none';
             item.style.width = `${(item.querySelector('.slide') || item).offsetWidth}px`;
             item.style.height = `${(item.querySelector('.slide') || item).offsetHeight}px`;
+            if (!allPages) item.style.setProperty('margin', '0', 'important');
             const itemSlide = item.querySelector('.slide') || item;
             itemSlide.style.transform = 'none';
             if (getComputedStyle(itemSlide).display === 'block') itemSlide.classList.add('export-flow-root');
@@ -199,6 +200,21 @@ def _validate_region(region, dimensions):
             or y + height > dimensions["height"]):
         raise ValueError("region must fit within the slide bounds")
     return {"x": x, "y": y, "width": width, "height": height}
+
+
+def _pdf_page_rule(dimensions):
+    """Use exact A4 paper for slides measured at A4 size, pixels for others."""
+    width_px = dimensions["width"]
+    height_px = dimensions["height"]
+    a4_width_px = 210 * 96 / 25.4
+    a4_height_px = 297 * 96 / 25.4
+    if abs(width_px - a4_width_px) <= 0.5 and abs(height_px - a4_height_px) <= 0.5:
+        size = "210mm 297mm"
+    elif abs(width_px - a4_height_px) <= 0.5 and abs(height_px - a4_width_px) <= 0.5:
+        size = "297mm 210mm"
+    else:
+        size = f"{width_px}px {height_px}px"
+    return f"@page{{size:{size};margin:0}}"
 
 
 def _static_html(page, context):
@@ -395,7 +411,7 @@ def _render_with_browser(browser, url, output_format, page_index=0, region=None)
         crop = _validate_region(region, dimensions)
         page.set_viewport_size({"width": max(1440, dimensions["width"] + 128), "height": max(1100, dimensions["height"] + 128)})
         if output_format == "pdf":
-            page.add_style_tag(content=f"@page{{size:{dimensions['width']}px {dimensions['height']}px;margin:0}} html,body{{margin:0!important;padding:0!important}} .slide.export-flow-root{{display:flow-root!important}} .page{{break-after:page!important}} .page:last-child{{break-after:auto!important}}")
+            page.add_style_tag(content=f"{_pdf_page_rule(dimensions)} html,body{{margin:0!important;padding:0!important}} .slide.export-flow-root{{display:flow-root!important}} .page{{break-after:page!important}} .page:last-child{{break-after:auto!important}}")
             return page.pdf(print_background=True, prefer_css_page_size=True)
         if output_format == "png":
             target = page.locator(".page").nth(page_index)

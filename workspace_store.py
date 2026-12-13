@@ -70,6 +70,26 @@ def _valid_png(image):
         return False
 
 
+def _static_body_dimensions(style):
+    dimensions = {}
+    for declaration in style.split(";"):
+        name, separator, value = declaration.partition(":")
+        name = name.strip().lower()
+        value = value.strip()
+        if not separator or name not in {"width", "height"}:
+            continue
+        match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:px|mm)", value, re.I)
+        if not match:
+            continue
+        try:
+            parsed = float(match.group(1))
+        except (OverflowError, ValueError):
+            continue
+        if math.isfinite(parsed) and parsed > 0:
+            dimensions[name] = value
+    return dimensions
+
+
 class _Sanitizer(HTMLParser):
     def __init__(self, source, preserve_ids=False):
         super().__init__(convert_charrefs=False)
@@ -80,6 +100,7 @@ class _Sanitizer(HTMLParser):
         self.has_pages = False
         self.source_has_pages = False
         self.has_slide = False
+        self.body_dimensions = {}
         self.preserve_ids = preserve_ids
         self.stack = []
         self.feed(source)
@@ -94,6 +115,8 @@ class _Sanitizer(HTMLParser):
         if self.skip:
             return
         if tag == "body":
+            if not self.has_body:
+                self.body_dimensions = _static_body_dimensions(attrs.get("style") or "")
             self.has_body = True
         if "page" in (attrs.get("class") or "").split(): self.has_pages = self.source_has_pages = True
         if tag in {"section", "div"} and "slide" in (attrs.get("class") or "").split(): self.has_slide = True
@@ -192,7 +215,11 @@ def sanitize_html(source, preserve_ids=False):
             html = re.sub(r"</body\s*>", "</main></body>", wrapped, count=1, flags=re.I)
         else:
             page_id, slide_id = str(uuid.uuid4()), str(uuid.uuid4())
-            html = re.sub(r"<body\b[^>]*>", f'<body><main id="deck" class="deck" tabindex="-1"><div class="page active editor-generated-page" data-title="Page 1" data-editor-id="{page_id}"><section class="slide editor-generated-slide" data-editor-id="{slide_id}">', html, count=1, flags=re.I)
+            slide_style = ""
+            if parser.body_dimensions:
+                style = ";".join(f"{name}:{parser.body_dimensions[name]}" for name in ("width", "height") if name in parser.body_dimensions)
+                slide_style = f' style="{escape(style, quote=True)}"'
+            html = re.sub(r"<body\b[^>]*>", f'<body><main id="deck" class="deck" tabindex="-1"><div class="page active editor-generated-page" data-title="Page 1" data-editor-id="{page_id}"><section class="slide editor-generated-slide" data-editor-id="{slide_id}"{slide_style}>', html, count=1, flags=re.I)
             html = re.sub(r"</body\s*>", "</section></div></main></body>", html, count=1, flags=re.I)
     # The editor injects document identity and runtime CSS into <head>. Keep that
     # insertion point canonical even when an imported fragment only had <body>.

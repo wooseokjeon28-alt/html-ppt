@@ -72,6 +72,7 @@ test('thumbnail previews use rendered slide dimensions and preserve drag focus a
   assert.match(sidebar, /const slideHeight = Number\.parseFloat\(slideStyle\.height\) \|\| slide\.offsetHeight/);
   assert.match(sidebar, /new ResizeObserver\(entries => entries\.forEach/);
   assert.match(sidebar, /previewResizer\?\.observe\(button\.querySelector\('\.page-thumbnail-preview'\)\)/);
+  assert.match(sidebar, /pendingPreviewRefresh\.add\(entry\.target\)[\s\S]*?requestAnimationFrame\(\(\) => \{[\s\S]*?thumbWidths\.get\(entry\.target\) === currentWidth[\s\S]*?button\.refresh\(\)/);
   assert.match(sidebar, /sessionStorage\.setItem\(`nai-page-focus:\$\{id\}`, focusId\)/);
   assert.match(sidebar, /sessionStorage\.getItem\(restoreKey\)/);
   assert.match(sidebar, /items\[focusIndex\]\.focus\(\{ preventScroll:true \}\)/);

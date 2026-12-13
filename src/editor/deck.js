@@ -2,6 +2,71 @@
   const editorView = document.body.classList.contains('editor-view');
   const sourceRoot = editorView ? document.querySelector('.document-canvas') : document;
   const pages = [...sourceRoot.querySelectorAll('.page')];
+  function matchingDimensionRule(element, property, skipEditorSheet = false) {
+    if (element.style?.getPropertyValue(property)) return true;
+    for (const styleElement of document.querySelectorAll('style')) {
+      let rules;
+      try { rules = styleElement.sheet?.cssRules; } catch { continue; }
+      for (const rule of rules || []) {
+        if (!rule.selectorText || !rule.style?.getPropertyValue(property)) continue;
+        if (skipEditorSheet && rule.selectorText.trim() === '.document-canvas .editor-generated-slide') continue;
+        for (const selector of rule.selectorText.split(',')) {
+          try { if (element.matches(selector.trim())) return true; } catch {}
+        }
+      }
+    }
+    return false;
+  }
+  function prepareGeneratedSingleSlide() {
+    if (!editorView || !pages.length) return;
+    const slide = pages[0].querySelector('.slide');
+    if (!slide?.classList?.contains('editor-generated-slide')) return;
+    const slideWidthAuthored = matchingDimensionRule(slide, 'width', true);
+    const slideHeightAuthored = matchingDimensionRule(slide, 'height', true);
+    const body = document.body;
+    const bodyWidthAuthored = matchingDimensionRule(body, 'width');
+    const bodyHeightAuthored = matchingDimensionRule(body, 'height');
+    if (!bodyWidthAuthored && !bodyHeightAuthored && slideHeightAuthored) return;
+    const bodyStyle = getComputedStyle(body);
+    const slideStyle = getComputedStyle(slide);
+    const width = slideWidthAuthored ? slide.style.width || slideStyle.width : bodyWidthAuthored ? bodyStyle.width : slideStyle.width;
+    const declaredHeight = slideHeightAuthored ? slide.style.height || slideStyle.height : bodyHeightAuthored ? bodyStyle.height : slideStyle.height;
+    const baselineHeight = parseFloat(declaredHeight) || slide.offsetHeight || 794;
+    const runtimeTarget = slide.dataset.editorId ? `[data-editor-id="${CSS.escape(slide.dataset.editorId)}"]` : '.slide.editor-generated-slide';
+    const slideRule = `.editor-view .document-canvas ${runtimeTarget}`;
+    const runtimeStyle = document.createElement('style');
+    runtimeStyle.dataset.editorViewportRuntime = '';
+    let rules = '';
+    if (bodyWidthAuthored || bodyHeightAuthored) {
+      rules += `body.editor-view{${bodyWidthAuthored ? 'width:auto!important;' : ''}${bodyHeightAuthored ? 'height:auto!important;' : ''}}`;
+    }
+    const slideDimensions = `${bodyWidthAuthored ? `width:${width}!important;` : ''}${bodyHeightAuthored ? `height:${declaredHeight}!important;` : ''}`;
+    if (slideDimensions) rules += `${slideRule}{${slideDimensions}}`;
+    if (slideHeightAuthored) {
+      if (rules) { runtimeStyle.textContent = rules; document.head.append(runtimeStyle); }
+      return;
+    }
+    runtimeStyle.textContent = rules + `${slideRule}{height:auto!important}`;
+    document.head.append(runtimeStyle);
+    const naturalHeight = Math.max(slide.scrollHeight, slide.offsetHeight);
+    runtimeStyle.textContent = rules + `${slideRule}{height:${generatedSlideHeight(naturalHeight, baselineHeight)}px!important}`;
+  }
+  function generatedSlideHeight(naturalHeight, baselineHeight) {
+    return Math.min(5000, Math.max(baselineHeight, naturalHeight));
+  }
+  function fitSlideScale(widthScale, heightScale, allPages, tallSlide, presenting) {
+    const fitScale = Math.min(widthScale, allPages ? 1 : tallSlide && !presenting ? Infinity : heightScale, presenting ? Infinity : 1.25);
+    return Number.isFinite(fitScale) && fitScale > 0 ? fitScale : .15;
+  }
+  function captureCanvasScroll(canvas) {
+    return { top:canvas?.scrollTop || 0, left:canvas?.scrollLeft || 0 };
+  }
+  function restoreCanvasScroll(canvas, position) {
+    if (!canvas || !position) return;
+    canvas.scrollTop = position.top;
+    canvas.scrollLeft = position.left;
+  }
+  prepareGeneratedSingleSlide();
   const pageParent = pages[0]?.parentElement;
   if (editorView && pageParent && pageParent !== sourceRoot && pages.every(page => page.parentElement === pageParent) && !pageParent.closest('.deck')) pageParent.classList.add('deck');
   const select = document.querySelector('#slide-select');
@@ -187,11 +252,13 @@ presentationExit.addEventListener('focus', () => {
 
   function resize() {
     if (isZoomBlocked()) return;
-    const slide = pages[0].querySelector('.slide');
+    const slide = pages[current]?.querySelector('.slide') || pages[0].querySelector('.slide');
     const editorView = document.body.classList.contains('editor-view');
     const size = getComputedStyle(slide);
     const width = editorView ? (slide.offsetWidth || parseFloat(size.width)) : parseFloat(size.width);
     const height = editorView ? (slide.offsetHeight || parseFloat(size.height)) : parseFloat(size.height);
+    const tallSingleSlide = editorView && !allPages && height >= width * 1.8;
+    document.body.classList.toggle('tall-slide-view', tallSingleSlide && !presentationState);
     document.documentElement.style.setProperty('--editor-slide-width', `${width}px`);
     document.documentElement.style.setProperty('--editor-slide-height', `${height}px`);
     const canvas = editorView ? document.querySelector('.document-canvas') : null;
@@ -202,7 +269,7 @@ presentationExit.addEventListener('focus', () => {
     const availableWidth = viewport.clientWidth - (style ? parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) : (viewport.clientWidth < 650 ? 24 : 64));
     const widthScale = availableWidth / width;
     const heightScale = ((deck?.clientHeight || viewport.clientHeight) - (editorView ? 0 : margin)) / height;
-    const fitScale = Math.max(.15, Math.min(widthScale, allPages ? 1 : heightScale, presentationState ? Infinity : 1.25));
+    const fitScale = fitSlideScale(widthScale, heightScale, allPages, tallSingleSlide, !!presentationState);
     const scale = fitScale * relativeZoom;
     document.documentElement.style.setProperty('--scale', scale);
     if (zoomOutput) zoomOutput.value = `${Math.round(relativeZoom * 100)}%`;
@@ -270,7 +337,7 @@ presentationExit.addEventListener('focus', () => {
   };
   const preparePresentation = () => {
     if (presentationState || presentationBlocked() || editableTarget(document.activeElement)) return false;
-    presentationState = { allPages, relativeZoom, activeElement:document.activeElement, bodyTabIndex:document.body.getAttribute('tabindex') };
+    presentationState = { allPages, relativeZoom, activeElement:document.activeElement, bodyTabIndex:document.body.getAttribute('tabindex'), canvasScroll:captureCanvasScroll(document.querySelector('.document-canvas')) };
     settleAuthoredDocument();
     allPages = false;
     document.body.classList.remove('all-pages');
@@ -310,6 +377,7 @@ presentationExit.addEventListener('focus', () => {
     resize();
     settleAuthoredDocument();
     if (state.activeElement?.isConnected) state.activeElement.focus?.({preventScroll:true});
+    restoreCanvasScroll(document.querySelector('.document-canvas'), state.canvasScroll);
   };
   const presentationKey = event => {
     const target = event.target?.closest?.('#presentation-exit') ? null : event.target;

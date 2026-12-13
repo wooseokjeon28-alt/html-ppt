@@ -1,4 +1,129 @@
 (() => {
+  const sizeCopy = {
+    en: {
+      title:'Document size', preset:'Size', orientation:'Orientation', portrait:'Portrait', landscape:'Landscape',
+      ppt:'Presentation 16:9', sns:'Social portrait', square:'Square', long:'Long page', custom:'Custom',
+      width:'Width (px)', height:'Height (px)',
+      warning:'Only the page size changes. Existing elements and content will not be scaled automatically.',
+      cancel:'Cancel', create:'Create document', resize:'Resize all pages', busy:'Saving page size…',
+      error:'Could not change the page size.'
+    },
+    ko: {
+      title:'문서 크기', preset:'크기', orientation:'방향', portrait:'세로', landscape:'가로',
+      ppt:'프레젠테이션 16:9', sns:'SNS 세로형', square:'정사각형', long:'긴 페이지', custom:'사용자 지정',
+      width:'너비 (px)', height:'높이 (px)',
+      warning:'페이지 크기만 변경됩니다. 기존 요소와 내용은 자동으로 크기가 조절되지 않습니다.',
+      cancel:'취소', create:'문서 만들기', resize:'모든 페이지 크기 조절', busy:'페이지 크기를 저장하는 중…',
+      error:'페이지 크기를 변경하지 못했습니다.'
+    }
+  };
+  const currentLanguage = () => {
+    try { const saved=localStorage.getItem('slideform.language'); if(saved==='ko'||saved==='en') return saved; } catch {}
+    const locale = typeof navigator === 'undefined' ? 'en' : navigator.language || 'en';
+    return locale.toLowerCase().startsWith('ko') ? 'ko' : 'en';
+  };
+  const ensureSizeDialog = () => {
+    let dialog = document.querySelector('#document-size-dialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.className = 'document-size-dialog';
+      dialog.id = 'document-size-dialog';
+      dialog.innerHTML = `
+        <form method="dialog" class="document-size-content" id="document-size-form">
+          <h2 id="document-size-title"></h2>
+          <label for="document-size-preset" id="document-size-preset-label"></label>
+          <select id="document-size-preset" name="preset">
+            <option value="a4">A4</option><option value="ppt"></option>
+            <option value="sns"></option><option value="square"></option>
+            <option value="long"></option><option value="custom"></option>
+          </select>
+          <label id="document-size-orientation-wrap" for="document-size-orientation"></label>
+          <select id="document-size-orientation">
+            <option value="portrait"></option><option value="landscape"></option>
+          </select>
+          <div class="document-size-custom" id="document-size-custom" hidden>
+            <div class="document-size-field">
+              <label for="document-size-width"></label>
+              <input id="document-size-width" type="number" min="1" max="5000" step="1" value="1200">
+            </div>
+            <div class="document-size-field">
+              <label for="document-size-height"></label>
+              <input id="document-size-height" type="number" min="1" max="5000" step="1" value="675">
+            </div>
+          </div>
+          <p class="document-size-dimensions" id="document-size-dimensions" aria-live="polite"></p>
+          <p class="document-size-warning" id="document-size-warning"></p>
+          <p class="document-size-status" id="document-size-status" role="status" aria-live="polite"></p>
+          <div class="document-size-actions">
+            <button id="document-size-cancel" type="button"></button>
+            <button class="document-size-confirm" id="document-size-confirm" type="submit"></button>
+          </div>
+        </form>`;
+      document.body.append(dialog);
+    }
+    const t = sizeCopy[currentLanguage()];
+    dialog.querySelector('#document-size-title').textContent = t.title;
+    dialog.querySelector('#document-size-preset-label').textContent = t.preset;
+    const options = dialog.querySelector('#document-size-preset').options;
+    options[1].textContent = `${t.ppt} · 1920 × 1080 px`;
+    options[2].textContent = `${t.sns} · 1080 × 1350 px`;
+    options[3].textContent = `${t.square} · 1080 × 1080 px`;
+    options[4].textContent = `${t.long} · 1080 × 3000 px`;
+    options[5].textContent = t.custom;
+    dialog.querySelector('#document-size-orientation-wrap').textContent = t.orientation;
+    dialog.querySelector('#document-size-orientation').options[0].textContent = t.portrait;
+    dialog.querySelector('#document-size-orientation').options[1].textContent = t.landscape;
+    dialog.querySelector('#document-size-custom label[for="document-size-width"]').textContent = t.width;
+    dialog.querySelector('#document-size-custom label[for="document-size-height"]').textContent = t.height;
+    dialog.querySelector('#document-size-warning').textContent = t.warning;
+    dialog.querySelector('#document-size-warning').hidden = !location.pathname.startsWith('/editor/');
+    dialog.querySelector('#document-size-cancel').textContent = t.cancel;
+    dialog.querySelector('#document-size-confirm').textContent = location.pathname.startsWith('/editor/') ? t.resize : t.create;
+    return dialog;
+  };
+  const selectedPageSize = dialog => {
+    const preset = dialog.querySelector('#document-size-preset').value;
+    if (preset === 'a4') return dialog.querySelector('#document-size-orientation').value === 'landscape'
+      ? {width:'297mm',height:'210mm'} : {width:'210mm',height:'297mm'};
+    const sizes = {ppt:['1920px','1080px'],sns:['1080px','1350px'],square:['1080px','1080px'],long:['1080px','3000px']};
+    if (sizes[preset]) return {width:sizes[preset][0],height:sizes[preset][1]};
+    const width = Number(dialog.querySelector('#document-size-width').value);
+    const height = Number(dialog.querySelector('#document-size-height').value);
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 5000 || height > 5000) {
+      throw new Error(currentLanguage() === 'ko' ? '너비와 높이는 1~5000px 사이의 정수여야 합니다.' : 'Width and height must be whole numbers from 1 to 5000 px.');
+    }
+    return {width:`${width}px`,height:`${height}px`};
+  };
+  const refreshDimensionLabel = dialog => {
+    const output=dialog.querySelector('#document-size-dimensions');
+    try {
+      const {width,height} = selectedPageSize(dialog), unit = width.endsWith('mm') ? 'mm' : 'px';
+      output.textContent = `${width.slice(0,-unit.length)} × ${height.slice(0,-unit.length)} ${unit}`;
+    } catch { output.textContent = ''; }
+  };
+  const wireSizeDialog = (dialog,onSubmit) => {
+    const preset = dialog.querySelector('#document-size-preset');
+    const orientation = dialog.querySelector('#document-size-orientation');
+    const custom = dialog.querySelector('#document-size-custom');
+    const inputs = custom.querySelectorAll('input');
+    inputs.forEach(input => input.addEventListener('dblclick', () => input.select()));
+    const update = () => {
+      const isA4 = preset.value === 'a4', isCustom = preset.value === 'custom';
+      dialog.querySelector('#document-size-orientation-wrap').hidden = !isA4;
+      orientation.hidden = !isA4;
+      custom.hidden = !isCustom;
+      inputs.forEach(input => { input.disabled = !isCustom; });
+      refreshDimensionLabel(dialog);
+    };
+    preset.addEventListener('change', update);
+    orientation.addEventListener('change', update);
+    dialog.querySelector('#document-size-width').addEventListener('input', update);
+    dialog.querySelector('#document-size-height').addEventListener('input', update);
+    dialog.querySelector('#document-size-cancel').addEventListener('click', () => dialog.close());
+    dialog.querySelector('#document-size-form').addEventListener('submit', onSubmit);
+    update();
+    return {preset,orientation,update};
+  };
   const responseError = async response => {
     const body = await response.text();
     const message = [...new DOMParser().parseFromString(body, 'text/html').querySelectorAll('p')].map(node => node.textContent.trim()).find(text => /^Message:/i.test(text));
@@ -14,10 +139,11 @@
     const deleteDialog = document.querySelector('#delete-dialog'), deleteName = document.querySelector('#delete-document-name');
     const deleteStatus = document.querySelector('#delete-dialog-status'), deleteConfirm = document.querySelector('#delete-confirm');
     const deleteCancel = document.querySelector('#delete-cancel');
+    const newDocumentButton=document.querySelector('#new-document-button');
     const languageKey = 'slideform.language', languages = new Set(['system','en','ko']);
     const messages = {
       en: {
-        title:'My documents', documentCount:n=>`${n} ${n===1?'document':'documents'}`, search:'Search documents', open:'Open HTML',
+        title:'My documents', documentCount:n=>`${n} ${n===1?'document':'documents'}`, search:'Search documents', open:'Open HTML', newDocument:'New document',
         documents:'Documents', loading:'Loading documents…', loadError:'Could not load documents:', importError:'Could not open this file:',
         emptyTitle:'No documents yet', emptyDescription:'Open an HTML file to add your first document.',
         noResultsTitle:'No matching documents', noResultsDescription:'Try another title or clear your search.',
@@ -32,7 +158,7 @@
       },
       ko: {
         title:'내 문서', documentCount:n=>`${n}개 문서`, search:'문서 검색', open:'HTML 열기',
-        documents:'문서', loading:'문서를 불러오는 중…', loadError:'문서 목록을 불러오지 못했습니다:', importError:'파일을 열지 못했습니다:',
+        documents:'문서', loading:'문서를 불러오는 중…', loadError:'문서 목록을 불러오지 못했습니다:', importError:'파일을 열지 못했습니다:', newDocument:'새 문서',
         emptyTitle:'아직 문서가 없습니다', emptyDescription:'HTML 파일을 열어 첫 문서를 추가하세요.',
         noResultsTitle:'일치하는 문서가 없습니다', noResultsDescription:'다른 제목을 검색하거나 검색어를 지우세요.',
         previewLoading:'슬라이드 미리보기를 불러오는 중…',
@@ -52,6 +178,25 @@
     } catch {}
     languageSelect.value = languagePreference;
     let language = 'en', locale = 'en-US', copy = messages.en, documents = [], query = '', listState = 'loading', deleteTarget = null, deleteEtag = null, deleteInFlight = false, loadError = '';
+    let sizeDialog=null;
+    const openCreateDialog=()=>{
+      if(!sizeDialog){
+        sizeDialog=ensureSizeDialog(); let creating=false; wireSizeDialog(sizeDialog,async event=>{
+          event.preventDefault();if(creating)return;const status=sizeDialog.querySelector('#document-size-status'),confirm=sizeDialog.querySelector('#document-size-confirm');
+          try {
+            creating=true;
+            const size=selectedPageSize(sizeDialog);
+            confirm.disabled=true;
+            status.textContent=language==='ko'?'문서를 만드는 중…':'Creating document…';
+            const pageTitle = language === 'ko' ? '페이지 1' : 'Page 1';
+            const html=`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Untitled</title></head><body><div class="page active" data-title="${pageTitle}"><section class="slide editor-generated-slide" style="width:${size.width};height:${size.height};box-sizing:border-box;background:#fff;color:#111"></section></div></body></html>`;
+            const response=await fetch('/api/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:language==='ko'?'제목 없음':'Untitled',html})});if(!response.ok)throw new Error(await responseError(response));location.href=`/editor/${encodeURIComponent((await response.json()).id)}`;
+          }catch(error){creating=false;status.textContent=error.message||sizeCopy[language].error;confirm.disabled=false;}
+        });
+      }
+      sizeDialog.querySelector('#document-size-status').textContent='';sizeDialog.querySelector('#document-size-confirm').disabled=false;sizeDialog.showModal();sizeDialog.querySelector('#document-size-preset').focus();
+    };
+    newDocumentButton?.addEventListener('click',openCreateDialog);
     const preview = document.createElement('div'), previewImage = document.createElement('img'), previewLabel = document.createElement('span');
     preview.className = 'document-preview';
     preview.hidden = true;
@@ -200,6 +345,7 @@
       document.querySelector('#search-label').textContent = copy.search;
       search.placeholder = copy.search;
       document.querySelector('#import-label').textContent = copy.open;
+      if(newDocumentButton)newDocumentButton.textContent=copy.newDocument;
       emptyState.hidden = !(listState === 'ready' && documents.length === 0);
       noResults.hidden = !(listState === 'ready' && documents.length > 0 && visible.length === 0);
       document.querySelector('#empty-title').textContent = copy.emptyTitle;
@@ -223,6 +369,7 @@
         deleteConfirm.textContent = copy.deleteConfirm;
         deleteCancel.textContent = copy.cancel;
       }
+      if(sizeDialog)ensureSizeDialog();
     };
     const refresh = async () => {
       hidePreview();
@@ -349,6 +496,37 @@
     refresh(); return;
   }
   const title = document.querySelector('#document-title'), save = document.querySelector('#save'), status = document.querySelector('#save-status'), dirtyStatus = document.querySelector('#dirty-status'), saveLabel = document.querySelector('#save-label'), frame = document.querySelector('#document-frame');
+  let sizeDialog=null,sizePreset=null,sizeOrientation=null,updateSizeFields=()=>{};
+  const mountResizeDialog=()=>{
+    if(sizeDialog)return;
+    sizeDialog=ensureSizeDialog();
+    let resizing=false;
+    const controls=wireSizeDialog(sizeDialog,async event=>{
+      event.preventDefault();if(resizing)return;const statusNode=sizeDialog.querySelector('#document-size-status'),confirm=sizeDialog.querySelector('#document-size-confirm');
+      try{resizing=true;const size=selectedPageSize(sizeDialog);if(typeof frame.contentWindow?.naiWorkspaceResizePages!=='function')throw new Error(sizeCopy[currentLanguage()].error);
+        confirm.disabled=true;statusNode.textContent=sizeCopy[currentLanguage()].busy;const saved=await frame.contentWindow.naiWorkspaceResizePages(size);
+        if(!saved)throw new Error(frame.contentDocument?.querySelector('.page-management-status')?.textContent||sizeCopy[currentLanguage()].error);resizing=false;sizeDialog.close();
+      }catch(error){resizing=false;statusNode.textContent=error.message||sizeCopy[currentLanguage()].error;confirm.disabled=false;}
+    });
+    sizePreset=controls.preset;sizeOrientation=controls.orientation;updateSizeFields=controls.update;
+  };
+  const selectCurrentSize = () => {
+    if(!sizeDialog)return;
+    const slide=frame.contentDocument?.querySelector('.document-canvas .page.active .slide')||frame.contentDocument?.querySelector('.document-canvas .slide');
+    if(!slide)return;
+    const css=getComputedStyle(slide),width=Number.parseFloat(css.width),height=Number.parseFloat(css.height);
+    if(!(width>0&&height>0))return;
+    const close = (a,b) => Math.abs(a-b) < 0.5;
+    const inlineW=slide.style.width,inlineH=slide.style.height;
+    if(inlineW==='210mm'&&inlineH==='297mm'){sizePreset.value='a4';sizeOrientation.value='portrait';}
+    else if(inlineW==='297mm'&&inlineH==='210mm'){sizePreset.value='a4';sizeOrientation.value='landscape';}
+    else if(close(width,1920)&&close(height,1080))sizePreset.value='ppt';
+    else if(close(width,1080)&&close(height,1350))sizePreset.value='sns';
+    else if(close(width,1080)&&close(height,1080))sizePreset.value='square';
+    else if(close(width,1080)&&close(height,3000))sizePreset.value='long';
+    else {sizePreset.value='custom';sizeDialog.querySelector('#document-size-width').value=String(Math.max(1,Math.round(width)));sizeDialog.querySelector('#document-size-height').value=String(Math.max(1,Math.round(height)));}
+    updateSizeFields();
+  };
   if (document.head?.append) { const languageLoader = document.createElement('script'); languageLoader.src = '/app/language.js'; languageLoader.onload = () => window.naiSlideformLanguage?.start(frame); document.head.append(languageLoader); }
   const presentationButton = document.querySelector('#presentation-toggle'), presentationStatus = document.querySelector('#presentation-status');
   const presentationMessage = document.querySelector('#presentation-message');
@@ -542,6 +720,8 @@
   save.addEventListener('click', () => window.naiWorkspaceHostSave().catch(() => {}));
   const menuToggle = document.querySelector('#editor-menu-toggle'), menu = document.querySelector('#editor-menu');
   if (menuToggle && menu) {
+    const resizeButton=document.createElement('button'); resizeButton.id='menu-resize-pages'; resizeButton.type='button'; resizeButton.textContent=currentLanguage()==='ko'?'모든 페이지 크기 조절':'Resize all pages'; menu.append(resizeButton);
+    resizeButton.addEventListener('click',()=>{mountResizeDialog();setMenuOpen(false);selectCurrentSize();sizeDialog.querySelector('#document-size-status').textContent='';sizeDialog.querySelector('#document-size-confirm').disabled=false;sizeDialog.showModal();sizePreset.focus();});
     const setMenuOpen = open => { menu.hidden = !open; menuToggle.setAttribute('aria-expanded', String(open)); };
     menuToggle.addEventListener('click', () => setMenuOpen(menu.hidden));
     document.addEventListener('pointerdown', event => { if (!event.target.closest?.('.editor-menu-wrap')) setMenuOpen(false); });
