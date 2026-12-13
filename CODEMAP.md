@@ -13,6 +13,6 @@
 
 ## 문서 크기
 
-- `app/workspace.js`에서 새 문서와 기존 문서의 크기 설정을 공유한다. 기존 문서는 `src/editor/page-sidebar.js`에서 전체 페이지 크기만 변경하고 편집값을 보존한다.
+- `app/workspace.js`에서 새 문서와 기존 문서의 크기 설정을 공유한다. 기존 문서는 `src/editor/page-sidebar.js`에서 현재 페이지 또는 모든 페이지의 크기와 프리셋 이름을 저장하고 편집값을 보존한다.
 - `workspace_store.py`가 일반 HTML의 인라인 본문 치수를 가져오고 `src/editor/deck.js`가 긴 문서의 화면 맞춤과 스크롤을 처리한다.
-- `render_exports.py`가 A4 가로·세로 PDF 용지 규격과 이미지 출력 원점을 설정한다.
+- `render_exports.py`가 크기가 다른 페이지마다 PDF 용지 규격을 지정하고 이미지 출력 원점을 설정한다.

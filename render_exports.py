@@ -169,7 +169,10 @@ def _clean_page(page, *, all_pages: bool, page_index: int = 0, static_html: bool
               }
             }
           }
-          return size;
+          return allPages ? pages.map(item => {
+            const slide = item.querySelector('.slide') || item;
+            return {width: slide.offsetWidth, height: slide.offsetHeight};
+          }) : size;
         }""",
         {"allPages": all_pages, "pageIndex": page_index, "uiSelectors": _UI_SELECTORS, "staticHtml": static_html},
     )
@@ -215,6 +218,23 @@ def _pdf_page_rule(dimensions):
     else:
         size = f"{width_px}px {height_px}px"
     return f"@page{{size:{size};margin:0}}"
+
+
+def _pdf_page_rules(page_dimensions):
+    """Assign a page size to each document page in a mixed-size PDF."""
+    rules = ["@page{margin:0}"]
+    for index, dimensions in enumerate(page_dimensions):
+        page_name = f"nai-export-page-{index}"
+        rules.append(f'.page[data-nai-export-page="{index}"]{{page:{page_name}}}')
+        size_rule = _pdf_page_rule(dimensions).removeprefix("@page")
+        rules.append(f"@page {page_name}{size_rule}")
+    return "".join(rules)
+
+
+def _validate_export_dimensions(dimensions):
+    if (dimensions["width"] > 5000 or dimensions["height"] > 5000
+            or dimensions["width"] * dimensions["height"] > 25_000_000):
+        raise RuntimeError("Document slide exceeds the 5,000 px / 25 megapixel export limit")
 
 
 def _static_html(page, context):
@@ -403,15 +423,18 @@ def _render_with_browser(browser, url, output_format, page_index=0, region=None)
         if page_count > 250:
             raise RuntimeError("Document has too many pages to export (limit: 250)")
         dimensions = _clean_page(page, all_pages=all_pages, page_index=page_index, static_html=output_format == "html")
+        page_dimensions = dimensions if all_pages else [dimensions]
+        for page_size in page_dimensions:
+            _validate_export_dimensions(page_size)
+        dimensions = page_dimensions[page_index] if all_pages else dimensions
         if not all_pages:
             target_page = page.locator(".page").nth(page_index)
             _wait_for_images(page, target_page)
-        if dimensions["width"] > 5000 or dimensions["height"] > 5000 or dimensions["width"] * dimensions["height"] > 25_000_000:
-            raise RuntimeError("Document slide exceeds the 5,000 px / 25 megapixel export limit")
         crop = _validate_region(region, dimensions)
         page.set_viewport_size({"width": max(1440, dimensions["width"] + 128), "height": max(1100, dimensions["height"] + 128)})
         if output_format == "pdf":
-            page.add_style_tag(content=f"{_pdf_page_rule(dimensions)} html,body{{margin:0!important;padding:0!important}} .slide.export-flow-root{{display:flow-root!important}} .page{{break-after:page!important}} .page:last-child{{break-after:auto!important}}")
+            page.locator(".page").evaluate_all("pages => pages.forEach((item, index) => item.dataset.naiExportPage = String(index))")
+            page.add_style_tag(content=f"{_pdf_page_rules(page_dimensions)} html,body{{margin:0!important;padding:0!important}} .slide.export-flow-root{{display:flow-root!important}} .page{{break-after:page!important}} .page:last-child{{break-after:auto!important}}")
             return page.pdf(print_background=True, prefer_css_page_size=True)
         if output_format == "png":
             target = page.locator(".page").nth(page_index)

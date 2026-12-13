@@ -148,6 +148,13 @@
 .document-size-content select,.document-size-content input{width:100%;height:39px;padding:0 10px;border:1px solid #414e54;border-radius:7px;background:#171d20;color:#edf2f3;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .document-size-dialog [hidden]{display:none!important}
 .document-size-content select:focus-visible,.document-size-content input:focus-visible{outline:2px solid #72d5ca;outline-offset:2px}
+.document-size-scope{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:13px 0 0;padding:3px;border:1px solid #414e54;border-radius:8px;background:#171d20}
+.document-size-scope legend{padding:0 4px;color:#aebbc0;font-size:12px}
+.document-size-scope label{min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 7px;border-radius:5px;color:#b8c3c7;font-size:12px;cursor:pointer}
+.document-size-scope label:has(input:checked){background:#34433f;color:#e9f8f5}
+.document-size-content .document-size-scope input{position:absolute;width:1px;height:1px;padding:0;border:0;opacity:0}
+.document-size-scope label:has(input:focus-visible){outline:2px solid #72d5ca;outline-offset:1px}
+.document-size-scope[hidden]{display:none}
 .document-size-custom{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
 .document-size-custom[hidden]{display:none}
 .document-size-field{min-width:0}

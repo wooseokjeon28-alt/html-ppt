@@ -9,7 +9,7 @@
 .editor-view.presentation-mode #presentation-exit:hover,.editor-view.presentation-mode #presentation-exit:focus-visible{opacity:1}
 .editor-view.presentation-mode #presentation-exit:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .editor-view .deck{height:calc(100vh - 102px);box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:16px 0;min-height:0}
-.editor-view .page{display:none;flex:none;position:relative;width:calc(var(--editor-slide-width,1123px)*var(--scale));height:calc(var(--editor-slide-height,794px)*var(--scale))}
+.editor-view .page{display:none;flex:none;position:relative;width:calc(var(--page-width,var(--editor-slide-width,1123px))*var(--scale));height:calc(var(--page-height,var(--editor-slide-height,794px))*var(--scale))}
 .editor-view .page.active{display:block}
 .editor-view .slide{transform:scale(var(--scale,1));transform-origin:top left}
 .editor-view .slide.editor-generated-slide{width:1123px;height:794px;box-sizing:border-box}

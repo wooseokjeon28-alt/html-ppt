@@ -1,22 +1,34 @@
 (() => {
   const sizeCopy = {
     en: {
-      title:'Document size', preset:'Size', orientation:'Orientation', portrait:'Portrait', landscape:'Landscape',
-      ppt:'Presentation 16:9', sns:'Social portrait', square:'Square', long:'Long page', custom:'Custom',
+      title:'Page size', preset:'Preset', orientation:'Orientation', portrait:'Portrait', landscape:'Landscape',
+      scope:'Apply to', current:'This page', all:'All pages', custom:'Custom',
+      categories:{presentation:'Presentation',print:'Print · physical',paper:'Paper · design px',social:'Social media',tablet:'Tablet',phone:'Phone',desktop:'Desktop',custom:'Custom'},
       width:'Width (px)', height:'Height (px)',
       warning:'Only the page size changes. Existing elements and content will not be scaled automatically.',
-      cancel:'Cancel', create:'Create document', resize:'Resize all pages', busy:'Saving page size…',
+      cancel:'Cancel', create:'Create document', resize:'Apply size', busy:'Saving page size…',
       error:'Could not change the page size.'
     },
     ko: {
-      title:'문서 크기', preset:'크기', orientation:'방향', portrait:'세로', landscape:'가로',
-      ppt:'프레젠테이션 16:9', sns:'SNS 세로형', square:'정사각형', long:'긴 페이지', custom:'사용자 지정',
+      title:'페이지 크기', preset:'프리셋', orientation:'방향', portrait:'세로', landscape:'가로',
+      scope:'적용 범위', current:'현재 페이지', all:'모든 페이지', custom:'사용자 지정',
+      categories:{presentation:'프레젠테이션',print:'인쇄 · 실제 크기',paper:'용지 · 디자인 px',social:'소셜 미디어',tablet:'태블릿',phone:'휴대폰',desktop:'데스크톱',custom:'사용자 지정'},
       width:'너비 (px)', height:'높이 (px)',
       warning:'페이지 크기만 변경됩니다. 기존 요소와 내용은 자동으로 크기가 조절되지 않습니다.',
-      cancel:'취소', create:'문서 만들기', resize:'모든 페이지 크기 조절', busy:'페이지 크기를 저장하는 중…',
+      cancel:'취소', create:'문서 만들기', resize:'크기 적용', busy:'페이지 크기를 저장하는 중…',
       error:'페이지 크기를 변경하지 못했습니다.'
     }
   };
+  const pageSizePresets = [
+    {category:'presentation',items:[['presentation-16-9','Slide 16:9',1920,1080],['presentation-4-3','Slide 4:3',1024,768]]},
+    {category:'print',items:[['a4','A4',210,297,'mm'],['print-a5','A5',148,210,'mm'],['print-a6','A6',105,148,'mm'],['print-letter','Letter',215.9,279.4,'mm'],['print-tabloid','Tabloid',279.4,431.8,'mm']]},
+    {category:'paper',items:[['paper-a4','A4',595,842],['paper-a5','A5',420,595],['paper-a6','A6',297,420],['paper-letter','Letter',612,792],['paper-tabloid','Tabloid',792,1224]]},
+    {category:'social',items:[['x-post','X (Twitter) post',1200,675],['x-header','X (Twitter) header',1500,500],['facebook-post','Facebook post',1200,630],['facebook-cover','Facebook cover',820,312],['instagram-post','Instagram post',1080,1350],['instagram-story','Instagram story',1080,1920],['dribbble-shot','Dribbble shot',400,300],['dribbble-shot-hd','Dribbble shot HD',800,600],['linkedin-cover','LinkedIn cover',1584,396]]},
+    {category:'tablet',items:[['ipad-mini-83','iPad mini 8.3',744,1133],['surface-pro-8','Surface Pro 8',1440,960],['ipad-pro-11','iPad Pro 11″',834,1194],['ipad-pro-129','iPad Pro 12.9″',1024,1366],['android-expanded','Android Expanded',1280,800]]},
+    {category:'phone',items:[['iphone-duo-closed','iPhone Duo, Closed',466,678],['iphone-duo-open','iPhone Duo, Open',951,669],['iphone-18-pro','iPhone 18 Pro',402,874],['iphone-18-pro-max','iPhone 18 Pro Max',440,956],['iphone-17','iPhone 17',402,874],['iphone-16-17-pro','iPhone 16 & 17 Pro',402,874],['iphone-16','iPhone 16',393,852],['iphone-16-17-pro-max','iPhone 16 & 17 Pro Max',440,956],['iphone-16-plus','iPhone 16 Plus',430,932],['iphone-air','iPhone Air',420,912],['iphone-14-15-pro-max','iPhone 14 & 15 Pro Max',430,932],['iphone-14-15-pro','iPhone 14 & 15 Pro',393,852],['iphone-13-14','iPhone 13 & 14',390,844],['iphone-14-plus','iPhone 14 Plus',428,926],['android-compact','Android Compact',412,917],['android-medium','Android Medium',700,840]]},
+    {category:'desktop',items:[['macbook-air','MacBook Air',1280,832],['macbook-pro-14','MacBook Pro 14″',1512,982],['macbook-pro-16','MacBook Pro 16″',1728,1117],['desktop','Desktop',1440,1024],['wireframes','Wireframes',1440,1024]]},
+    {category:'custom',items:[['square','Square',1080,1080],['long','Long page',1080,3000],['custom','Custom',null,null]]}
+  ];
   const currentLanguage = () => {
     try { const saved=localStorage.getItem('slideform.language'); if(saved==='ko'||saved==='en') return saved; } catch {}
     const locale = typeof navigator === 'undefined' ? 'en' : navigator.language || 'en';
@@ -28,19 +40,21 @@
       dialog = document.createElement('dialog');
       dialog.className = 'document-size-dialog';
       dialog.id = 'document-size-dialog';
+      dialog.setAttribute('aria-labelledby','document-size-title');
       dialog.innerHTML = `
         <form method="dialog" class="document-size-content" id="document-size-form">
           <h2 id="document-size-title"></h2>
           <label for="document-size-preset" id="document-size-preset-label"></label>
-          <select id="document-size-preset" name="preset">
-            <option value="a4">A4</option><option value="ppt"></option>
-            <option value="sns"></option><option value="square"></option>
-            <option value="long"></option><option value="custom"></option>
-          </select>
+          <select id="document-size-preset" name="preset"></select>
           <label id="document-size-orientation-wrap" for="document-size-orientation"></label>
           <select id="document-size-orientation">
             <option value="portrait"></option><option value="landscape"></option>
           </select>
+          <fieldset class="document-size-scope" id="document-size-scope">
+            <legend id="document-size-scope-label"></legend>
+            <label><input type="radio" name="document-size-scope" value="current" checked><span id="document-size-current-label"></span></label>
+            <label><input type="radio" name="document-size-scope" value="all"><span id="document-size-all-label"></span></label>
+          </fieldset>
           <div class="document-size-custom" id="document-size-custom" hidden>
             <div class="document-size-field">
               <label for="document-size-width"></label>
@@ -64,12 +78,16 @@
     const t = sizeCopy[currentLanguage()];
     dialog.querySelector('#document-size-title').textContent = t.title;
     dialog.querySelector('#document-size-preset-label').textContent = t.preset;
-    const options = dialog.querySelector('#document-size-preset').options;
-    options[1].textContent = `${t.ppt} · 1920 × 1080 px`;
-    options[2].textContent = `${t.sns} · 1080 × 1350 px`;
-    options[3].textContent = `${t.square} · 1080 × 1080 px`;
-    options[4].textContent = `${t.long} · 1080 × 3000 px`;
-    options[5].textContent = t.custom;
+    const presetSelect=dialog.querySelector('#document-size-preset');
+    presetSelect.replaceChildren(...pageSizePresets.map(group=>{
+      const optgroup=document.createElement('optgroup');optgroup.label=t.categories[group.category];
+      for(const [value,name,width,height,unit='px'] of group.items){const option=document.createElement('option');option.value=value;option.textContent=width===null?t.custom:`${name} · ${width} × ${height} ${unit}`;optgroup.append(option);}
+      return optgroup;
+    }));
+    dialog.querySelector('#document-size-scope-label').textContent=t.scope;
+    dialog.querySelector('#document-size-current-label').textContent=t.current;
+    dialog.querySelector('#document-size-all-label').textContent=t.all;
+    dialog.querySelector('#document-size-scope').hidden=!location.pathname.startsWith('/editor/');
     dialog.querySelector('#document-size-orientation-wrap').textContent = t.orientation;
     dialog.querySelector('#document-size-orientation').options[0].textContent = t.portrait;
     dialog.querySelector('#document-size-orientation').options[1].textContent = t.landscape;
@@ -83,16 +101,19 @@
   };
   const selectedPageSize = dialog => {
     const preset = dialog.querySelector('#document-size-preset').value;
-    if (preset === 'a4') return dialog.querySelector('#document-size-orientation').value === 'landscape'
-      ? {width:'297mm',height:'210mm'} : {width:'210mm',height:'297mm'};
-    const sizes = {ppt:['1920px','1080px'],sns:['1080px','1350px'],square:['1080px','1080px'],long:['1080px','3000px']};
-    if (sizes[preset]) return {width:sizes[preset][0],height:sizes[preset][1]};
+    const selected=pageSizePresets.flatMap(group=>group.items).find(item=>item[0]===preset);
+    if(selected?.[4]==='mm'){
+      const [,,rawWidth,rawHeight,unit]=selected,landscape=dialog.querySelector('#document-size-orientation').value==='landscape';
+      const width=landscape?rawHeight:rawWidth,height=landscape?rawWidth:rawHeight;
+      return {width:`${width}${unit}`,height:`${height}${unit}`,presetId:preset};
+    }
+    if(selected&&selected[2]!==null)return {width:`${selected[2]}px`,height:`${selected[3]}px`,presetId:preset};
     const width = Number(dialog.querySelector('#document-size-width').value);
     const height = Number(dialog.querySelector('#document-size-height').value);
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 5000 || height > 5000) {
       throw new Error(currentLanguage() === 'ko' ? '너비와 높이는 1~5000px 사이의 정수여야 합니다.' : 'Width and height must be whole numbers from 1 to 5000 px.');
     }
-    return {width:`${width}px`,height:`${height}px`};
+    return {width:`${width}px`,height:`${height}px`,presetId:'custom'};
   };
   const refreshDimensionLabel = dialog => {
     const output=dialog.querySelector('#document-size-dimensions');
@@ -108,9 +129,10 @@
     const inputs = custom.querySelectorAll('input');
     inputs.forEach(input => input.addEventListener('dblclick', () => input.select()));
     const update = () => {
-      const isA4 = preset.value === 'a4', isCustom = preset.value === 'custom';
-      dialog.querySelector('#document-size-orientation-wrap').hidden = !isA4;
-      orientation.hidden = !isA4;
+      const selected=pageSizePresets.flatMap(group=>group.items).find(item=>item[0]===preset.value);
+      const isPhysical=selected?.[4]==='mm',isCustom = preset.value === 'custom';
+      dialog.querySelector('#document-size-orientation-wrap').hidden = !isPhysical;
+      orientation.hidden = !isPhysical;
       custom.hidden = !isCustom;
       inputs.forEach(input => { input.disabled = !isCustom; });
       refreshDimensionLabel(dialog);
@@ -189,7 +211,7 @@
             confirm.disabled=true;
             status.textContent=language==='ko'?'문서를 만드는 중…':'Creating document…';
             const pageTitle = language === 'ko' ? '페이지 1' : 'Page 1';
-            const html=`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Untitled</title></head><body><div class="page active" data-title="${pageTitle}"><section class="slide editor-generated-slide" style="width:${size.width};height:${size.height};box-sizing:border-box;background:#fff;color:#111"></section></div></body></html>`;
+            const html=`<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Untitled</title></head><body><div class="page active" data-title="${pageTitle}"><section class="slide editor-generated-slide" data-slideform-preset="${size.presetId}" style="width:${size.width};height:${size.height};box-sizing:border-box;background:#fff;color:#111"></section></div></body></html>`;
             const response=await fetch('/api/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:language==='ko'?'제목 없음':'Untitled',html})});if(!response.ok)throw new Error(await responseError(response));location.href=`/editor/${encodeURIComponent((await response.json()).id)}`;
           }catch(error){creating=false;status.textContent=error.message||sizeCopy[language].error;confirm.disabled=false;}
         });
@@ -504,6 +526,7 @@
     const controls=wireSizeDialog(sizeDialog,async event=>{
       event.preventDefault();if(resizing)return;const statusNode=sizeDialog.querySelector('#document-size-status'),confirm=sizeDialog.querySelector('#document-size-confirm');
       try{resizing=true;const size=selectedPageSize(sizeDialog);if(typeof frame.contentWindow?.naiWorkspaceResizePages!=='function')throw new Error(sizeCopy[currentLanguage()].error);
+        size.scope=sizeDialog.querySelector('input[name="document-size-scope"]:checked')?.value||'current';
         confirm.disabled=true;statusNode.textContent=sizeCopy[currentLanguage()].busy;const saved=await frame.contentWindow.naiWorkspaceResizePages(size);
         if(!saved)throw new Error(frame.contentDocument?.querySelector('.page-management-status')?.textContent||sizeCopy[currentLanguage()].error);resizing=false;sizeDialog.close();
       }catch(error){resizing=false;statusNode.textContent=error.message||sizeCopy[currentLanguage()].error;confirm.disabled=false;}
@@ -517,11 +540,16 @@
     const css=getComputedStyle(slide),width=Number.parseFloat(css.width),height=Number.parseFloat(css.height);
     if(!(width>0&&height>0))return;
     const close = (a,b) => Math.abs(a-b) < 0.5;
-    const inlineW=slide.style.width,inlineH=slide.style.height;
-    if(inlineW==='210mm'&&inlineH==='297mm'){sizePreset.value='a4';sizeOrientation.value='portrait';}
+    const inlineW=slide.style.width,inlineH=slide.style.height,presetId=slide.dataset.slideformPreset;
+    const presets=pageSizePresets.flatMap(group=>group.items);
+    const validPreset=presets.some(item=>item[0]===presetId);
+    const matchingPreset=presets.find(item=>!item[4]&&item[2]===width&&item[3]===height);
+    if(validPreset){sizePreset.value=presetId;if(presetId==='custom'){sizeDialog.querySelector('#document-size-width').value=String(Math.max(1,Math.round(width)));sizeDialog.querySelector('#document-size-height').value=String(Math.max(1,Math.round(height)));}if(['a4','print-a5','print-a6','print-letter','print-tabloid'].includes(presetId))sizeOrientation.value=width>height?'landscape':'portrait';}
+    else if(inlineW==='210mm'&&inlineH==='297mm'){sizePreset.value='a4';sizeOrientation.value='portrait';}
     else if(inlineW==='297mm'&&inlineH==='210mm'){sizePreset.value='a4';sizeOrientation.value='landscape';}
-    else if(close(width,1920)&&close(height,1080))sizePreset.value='ppt';
-    else if(close(width,1080)&&close(height,1350))sizePreset.value='sns';
+    else if(close(width,1920)&&close(height,1080))sizePreset.value='presentation-16-9';
+    else if(close(width,1024)&&close(height,768))sizePreset.value='presentation-4-3';
+    else if(matchingPreset)sizePreset.value=matchingPreset[0];
     else if(close(width,1080)&&close(height,1080))sizePreset.value='square';
     else if(close(width,1080)&&close(height,3000))sizePreset.value='long';
     else {sizePreset.value='custom';sizeDialog.querySelector('#document-size-width').value=String(Math.max(1,Math.round(width)));sizeDialog.querySelector('#document-size-height').value=String(Math.max(1,Math.round(height)));}
@@ -720,8 +748,8 @@
   save.addEventListener('click', () => window.naiWorkspaceHostSave().catch(() => {}));
   const menuToggle = document.querySelector('#editor-menu-toggle'), menu = document.querySelector('#editor-menu');
   if (menuToggle && menu) {
-    const resizeButton=document.createElement('button'); resizeButton.id='menu-resize-pages'; resizeButton.type='button'; resizeButton.textContent=currentLanguage()==='ko'?'모든 페이지 크기 조절':'Resize all pages'; menu.append(resizeButton);
-    resizeButton.addEventListener('click',()=>{mountResizeDialog();setMenuOpen(false);selectCurrentSize();sizeDialog.querySelector('#document-size-status').textContent='';sizeDialog.querySelector('#document-size-confirm').disabled=false;sizeDialog.showModal();sizePreset.focus();});
+    const resizeButton=document.createElement('button'); resizeButton.id='menu-resize-pages'; resizeButton.type='button'; resizeButton.textContent=currentLanguage()==='ko'?'페이지 크기':'Page size'; menu.append(resizeButton);
+    resizeButton.addEventListener('click',()=>{mountResizeDialog();setMenuOpen(false);selectCurrentSize();sizeDialog.querySelector('input[name="document-size-scope"][value="current"]').checked=true;sizeDialog.querySelector('#document-size-status').textContent='';sizeDialog.querySelector('#document-size-confirm').disabled=false;sizeDialog.showModal();sizePreset.focus();});
     const setMenuOpen = open => { menu.hidden = !open; menuToggle.setAttribute('aria-expanded', String(open)); };
     menuToggle.addEventListener('click', () => setMenuOpen(menu.hidden));
     document.addEventListener('pointerdown', event => { if (!event.target.closest?.('.editor-menu-wrap')) setMenuOpen(false); });

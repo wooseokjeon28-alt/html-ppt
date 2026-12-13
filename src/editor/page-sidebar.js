@@ -263,20 +263,31 @@
     }
   };
   window.naiWorkspaceResizePages = size => {
+    const scope = size?.scope;
+    if (scope !== undefined && scope !== 'current' && scope !== 'all') return Promise.resolve(false);
+    const presetId = size?.presetId;
+    if (presetId != null && (typeof presetId !== 'string' || !/^[a-z0-9-]{1,64}$/.test(presetId))) return Promise.resolve(false);
     const cssLength = value => typeof value === 'string' && /^(?:\d+(?:\.\d+)?)(?:px|mm)$/.test(value) ? value : '';
     const width = cssLength(size?.width), height = cssLength(size?.height);
     const pixels = value => Number.parseFloat(value) * (value.endsWith('mm') ? 96 / 25.4 : 1);
     if (!width || !height || pixels(width) < 1 || pixels(height) < 1 || pixels(width) > 5000 || pixels(height) > 5000) return Promise.resolve(false);
     const current = document.querySelector('.document-canvas .page.active') || pages[0];
     const selectedId = current?.dataset.editorId || '';
+    if (scope === 'current' && (!selectedId || pages.filter(page => page.dataset.editorId === selectedId).length !== 1)) return Promise.resolve(false);
     const selectedIndex = Math.max(0, pages.indexOf(current));
     return persistPages(({ sourcePages }) => {
-      sourcePages.forEach(page => {
+      const targets = scope === 'current'
+        ? sourcePages.filter(page => page.dataset.editorId === selectedId)
+        : sourcePages;
+      if (!targets.length || (scope === 'current' && targets.length !== 1)) throw new Error(text.stale);
+      targets.forEach(page => {
         const slide = page.querySelector('.slide');
         if (!slide) throw new Error(text.stale);
         slide.style.setProperty('width', width);
         slide.style.setProperty('height', height);
         slide.style.setProperty('box-sizing', 'border-box');
+        if (presetId == null) slide.removeAttribute('data-slideform-preset');
+        else slide.setAttribute('data-slideform-preset', presetId);
       });
     }, selectedId, selectedIndex);
   };
@@ -298,6 +309,8 @@
     slide.className = 'slide editor-generated-slide';
     slide.dataset.editorId = crypto.randomUUID();
     slide.style.cssText = `width:${width};height:${height};box-sizing:border-box`;
+    const activePresetId = activeSlide?.getAttribute('data-slideform-preset');
+    if (activePresetId && /^[a-z0-9-]{1,64}$/.test(activePresetId)) slide.setAttribute('data-slideform-preset', activePresetId);
     page.append(slide);
     const parent = sourcePages.at(-1)?.parentElement;
     if (!parent) throw new Error(text.stale);

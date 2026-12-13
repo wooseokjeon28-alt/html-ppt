@@ -1,4 +1,5 @@
 import struct
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from urllib.parse import urlsplit
@@ -32,6 +33,19 @@ class PdfPaperSizeTests(unittest.TestCase):
             "@page{size:793px 1122px;margin:0}",
         )
 
+    def test_mixed_pdf_rules_assign_a_named_size_to_each_page(self):
+        from render_exports import _pdf_page_rules
+
+        rules = _pdf_page_rules([
+            {"width": 794, "height": 1123},
+            {"width": 960, "height": 3840},
+            {"width": 1123, "height": 794},
+        ])
+        self.assertIn('.page[data-nai-export-page="0"]{page:nai-export-page-0}', rules)
+        self.assertIn("@page nai-export-page-0{size:210mm 297mm;margin:0}", rules)
+        self.assertIn("@page nai-export-page-1{size:960px 3840px;margin:0}", rules)
+        self.assertIn("@page nai-export-page-2{size:297mm 210mm;margin:0}", rules)
+
 
 def _jpeg_dimensions(data):
     index = 2
@@ -58,6 +72,9 @@ class RasterExportDimensionsTests(unittest.TestCase):
         "00000000-0000-0000-0000-000000000001": (971, 1800),
         "00000000-0000-0000-0000-000000000002": (1123, 794),
     }
+    mixed_id = "00000000-0000-0000-0000-000000000003"
+    too_large_id = "00000000-0000-0000-0000-000000000004"
+    mixed_sizes = ((794, 1123), (960, 3840), (1123, 794))
 
     @classmethod
     def setUpClass(cls):
@@ -66,12 +83,16 @@ class RasterExportDimensionsTests(unittest.TestCase):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 ident = urlsplit(self.path).path.split("/")[2]
-                width, height = sizes[ident]
+                page_sizes = cls.mixed_sizes if ident in {cls.mixed_id, cls.too_large_id} else (sizes[ident],)
+                slides = "".join(
+                    f'<div class="page"><section class="slide" style="width:{width}px;height:{height}px;background:#fff"></section></div>'
+                    for width, height in page_sizes
+                )
                 document = (
                     '<!doctype html><html><head><style>'
                     'html,body{margin:0}.deck{display:block}.page{margin:auto}'
                     '</style></head><body><main class="deck">'
-                    f'<div class="page"><section class="slide" style="width:{width}px;height:{height}px;background:#fff"></section></div>'
+                    f'{slides}'
                     '</main></body></html>'
                 ).encode()
                 self.send_response(200)
@@ -96,6 +117,39 @@ class RasterExportDimensionsTests(unittest.TestCase):
 
     def export_url(self, ident):
         return f"{self.base_url}/documents/{ident}/view"
+
+    def test_pdf_uses_each_page_size_in_a_mixed_three_page_document(self):
+        data = render_document(self.export_url(self.mixed_id), "pdf")
+        boxes = [tuple(map(float, match)) for match in re.findall(
+            rb"/MediaBox\s*\[\s*([-+\d.]+)\s+([-+\d.]+)\s+([-+\d.]+)\s+([-+\d.]+)\s*\]",
+            data,
+        )]
+        self.assertEqual(len(boxes), 3)
+        expected = ((595.28, 841.89), (720, 2880), (841.89, 595.28))
+        for box, (width, height) in zip(boxes, expected):
+            self.assertAlmostEqual(box[2] - box[0], width, delta=0.5)
+            self.assertAlmostEqual(box[3] - box[1], height, delta=0.5)
+
+    def test_raster_exports_use_the_requested_page_size(self):
+        for output_format in ("png", "jpeg"):
+            with self.subTest(output_format=output_format):
+                data = render_document(self.export_url(self.mixed_id), output_format, page_index=2)
+                dimensions = struct.unpack(">II", data[16:24]) if output_format == "png" else _jpeg_dimensions(data)
+                self.assertEqual(dimensions, self.mixed_sizes[2])
+
+    def test_static_html_preserves_each_page_dimensions(self):
+        html = render_document(self.export_url(self.mixed_id), "html").decode("utf-8")
+        for width, height in self.mixed_sizes:
+            self.assertIn(f"--nai-export-page-width: {width}px", html)
+            self.assertIn(f"--nai-export-page-height: {height}px", html)
+
+    def test_pdf_checks_export_limit_on_every_page(self):
+        self.__class__.mixed_sizes = ((794, 1123), (5001, 100), (1123, 794))
+        try:
+            with self.assertRaisesRegex(RuntimeError, "5,000 px / 25 megapixel"):
+                render_document(self.export_url(self.too_large_id), "pdf")
+        finally:
+            self.__class__.mixed_sizes = ((794, 1123), (960, 3840), (1123, 794))
 
     def test_png_and_jpeg_keep_fractionally_centered_slide_dimensions(self):
         for ident, expected in self.sizes.items():

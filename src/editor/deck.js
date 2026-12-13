@@ -257,6 +257,20 @@ presentationExit.addEventListener('focus', () => {
     const size = getComputedStyle(slide);
     const width = editorView ? (slide.offsetWidth || parseFloat(size.width)) : parseFloat(size.width);
     const height = editorView ? (slide.offsetHeight || parseFloat(size.height)) : parseFloat(size.height);
+    let widestPage = width;
+    if (editorView) {
+      for (const page of pages) {
+        const pageSlide = page.querySelector('.slide');
+        if (!pageSlide) continue;
+        const pageStyle = getComputedStyle(pageSlide);
+        const pageWidth = pageSlide.offsetWidth || parseFloat(pageStyle.width);
+        const pageHeight = pageSlide.offsetHeight || parseFloat(pageStyle.height);
+        if (!(pageWidth > 0 && pageHeight > 0)) continue;
+        page.style?.setProperty('--page-width', `${pageWidth}px`);
+        page.style?.setProperty('--page-height', `${pageHeight}px`);
+        widestPage = Math.max(widestPage, pageWidth);
+      }
+    }
     const tallSingleSlide = editorView && !allPages && height >= width * 1.8;
     document.body.classList.toggle('tall-slide-view', tallSingleSlide && !presentationState);
     document.documentElement.style.setProperty('--editor-slide-width', `${width}px`);
@@ -267,7 +281,7 @@ presentationExit.addEventListener('focus', () => {
     const margin = editorView ? 32 : 240;
     const style = editorView ? getComputedStyle(canvas) : null;
     const availableWidth = viewport.clientWidth - (style ? parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) : (viewport.clientWidth < 650 ? 24 : 64));
-    const widthScale = availableWidth / width;
+    const widthScale = availableWidth / (allPages ? widestPage : width);
     const heightScale = ((deck?.clientHeight || viewport.clientHeight) - (editorView ? 0 : margin)) / height;
     const fitScale = fitSlideScale(widthScale, heightScale, allPages, tallSingleSlide, !!presentationState);
     const scale = fitScale * relativeZoom;
@@ -295,6 +309,7 @@ presentationExit.addEventListener('focus', () => {
       page.classList.toggle('active', i === current);
       page.setAttribute('aria-hidden', String(!allPages && i !== current));
     });
+    resize();
     if (editorView) {
       if (presentationState) replayAuthoredPage(pages[current]);
       else settleAuthoredPage(pages[current]);
